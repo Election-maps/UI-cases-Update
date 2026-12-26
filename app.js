@@ -1,0 +1,1460 @@
+(() => {
+  "use strict";
+
+  const QUICK_STATUSES = [
+    "Under Investigation",
+    "Pending - FSL / RFSL Report",
+    "Pending - Arrest of Accused",
+    "Pending - PME / Medical Report",
+    "Pending - Prosecution Sanction",
+    "Pending - CDR / Technical",
+    "Charge Sheet Filed",
+    "Final Report / Referred",
+    "Transferred to Other PS / Unit"
+  ];
+
+  const state = {
+    fileName: "",
+    sheetName: "",
+    columns: [],
+    hiddenColumns: new Set(),
+    rows: [],
+    fieldMap: {},
+    filters: {
+      search: "",
+      ps: "",
+      status: "",
+      io: "",
+      age: "",
+      modifiedOnly: false,
+      kpiMode: "all"
+    },
+    sort: { column: "", dir: null },
+    page: 1,
+    pageSize: 50,
+    selectedIds: new Set(),
+    undoStack: [],
+    activeDrawerRowId: null,
+    isCreatingNew: false,
+    pendingWorkbook: null,
+    pendingFileName: ""
+  };
+
+  // DOM Elements
+  const el = {
+    datasetMeta: document.getElementById("datasetMeta"),
+    excelFileInput: document.getElementById("excelFileInput"),
+    btnImportExcel: document.getElementById("btnImportExcel"),
+    btnExportMenu: document.getElementById("btnExportMenu"),
+    exportDropdown: document.getElementById("exportDropdown"),
+    btnSummaryModal: document.getElementById("btnSummaryModal"),
+    btnThemeToggle: document.getElementById("btnThemeToggle"),
+    themeIconSun: document.getElementById("themeIconSun"),
+    themeIconMoon: document.getElementById("themeIconMoon"),
+    emptyState: document.getElementById("emptyState"),
+    dropzone: document.getElementById("dropzone"),
+    btnEmptyImport: document.getElementById("btnEmptyImport"),
+    btnLoadDemo: document.getElementById("btnLoadDemo"),
+    btnDownloadTemplate: document.getElementById("btnDownloadTemplate"),
+    workspace: document.getElementById("workspace"),
+    kpiTotal: document.getElementById("kpiTotal"),
+    kpiPending: document.getElementById("kpiPending"),
+    kpiDisposed: document.getElementById("kpiDisposed"),
+    kpiOverdue: document.getElementById("kpiOverdue"),
+    kpiModified: document.getElementById("kpiModified"),
+    kpiFilteredNote: document.getElementById("kpiFilteredNote"),
+    searchInput: document.getElementById("searchInput"),
+    filterPS: document.getElementById("filterPS"),
+    filterStatus: document.getElementById("filterStatus"),
+    filterIO: document.getElementById("filterIO"),
+    filterAge: document.getElementById("filterAge"),
+    filterModifiedOnly: document.getElementById("filterModifiedOnly"),
+    btnResetFilters: document.getElementById("btnResetFilters"),
+    btnAddCase: document.getElementById("btnAddCase"),
+    btnAddColumn: document.getElementById("btnAddColumn"),
+    btnManageColumns: document.getElementById("btnManageColumns"),
+    visibleColCount: document.getElementById("visibleColCount"),
+    btnUndo: document.getElementById("btnUndo"),
+    saveIndicator: document.getElementById("saveIndicator"),
+    btnClearData: document.getElementById("btnClearData"),
+    bulkBar: document.getElementById("bulkBar"),
+    selectedCount: document.getElementById("selectedCount"),
+    bulkFieldSelect: document.getElementById("bulkFieldSelect"),
+    bulkValueInput: document.getElementById("bulkValueInput"),
+    btnApplyBulk: document.getElementById("btnApplyBulk"),
+    btnBulkDelete: document.getElementById("btnBulkDelete"),
+    btnClearSelection: document.getElementById("btnClearSelection"),
+    tableHead: document.getElementById("tableHead"),
+    tableBody: document.getElementById("tableBody"),
+    paginationInfo: document.getElementById("paginationInfo"),
+    pageSizeSelect: document.getElementById("pageSizeSelect"),
+    btnPrevPage: document.getElementById("btnPrevPage"),
+    btnNextPage: document.getElementById("btnNextPage"),
+    pageLabel: document.getElementById("pageLabel"),
+    // Drawer
+    drawerBackdrop: document.getElementById("drawerBackdrop"),
+    drawerTitle: document.getElementById("drawerTitle"),
+    drawerSubtitle: document.getElementById("drawerSubtitle"),
+    btnDrawerPrev: document.getElementById("btnDrawerPrev"),
+    btnDrawerNext: document.getElementById("btnDrawerNext"),
+    btnCloseDrawer: document.getElementById("btnCloseDrawer"),
+    quickStatusBox: document.getElementById("quickStatusBox"),
+    quickStatusPills: document.getElementById("quickStatusPills"),
+    drawerForm: document.getElementById("drawerForm"),
+    btnDrawerRevert: document.getElementById("btnDrawerRevert"),
+    btnDrawerCancel: document.getElementById("btnDrawerCancel"),
+    btnDrawerSave: document.getElementById("btnDrawerSave"),
+    btnDrawerSaveNext: document.getElementById("btnDrawerSaveNext"),
+    // Import Modal
+    importModalBackdrop: document.getElementById("importModalBackdrop"),
+    btnCloseImportModal: document.getElementById("btnCloseImportModal"),
+    importFileName: document.getElementById("importFileName"),
+    importSheetSelect: document.getElementById("importSheetSelect"),
+    importModeSelect: document.getElementById("importModeSelect"),
+    importAddTrackingCols: document.getElementById("importAddTrackingCols"),
+    importPreviewMeta: document.getElementById("importPreviewMeta"),
+    importPreviewTable: document.getElementById("importPreviewTable"),
+    btnCancelImport: document.getElementById("btnCancelImport"),
+    btnConfirmImport: document.getElementById("btnConfirmImport"),
+    // Summary Modal
+    summaryModalBackdrop: document.getElementById("summaryModalBackdrop"),
+    btnCloseSummaryModal: document.getElementById("btnCloseSummaryModal"),
+    summaryModalBody: document.getElementById("summaryModalBody"),
+    btnCloseSummaryBtn: document.getElementById("btnCloseSummaryBtn"),
+    btnExportSummaryExcel: document.getElementById("btnExportSummaryExcel"),
+    // Utility Modal
+    utilityModalBackdrop: document.getElementById("utilityModalBackdrop"),
+    utilityModalTitle: document.getElementById("utilityModalTitle"),
+    utilityModalBody: document.getElementById("utilityModalBody"),
+    utilityModalFooter: document.getElementById("utilityModalFooter"),
+    btnCloseUtilityModal: document.getElementById("btnCloseUtilityModal"),
+    toastContainer: document.getElementById("toastContainer")
+  };
+
+  function uid() {
+    return "r_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+  }
+
+  function showToast(msg, type = "info") {
+    const t = document.createElement("div");
+    t.className = `toast ${type === "success" ? "toast-success" : type === "error" ? "toast-error" : ""}`;
+    t.textContent = msg;
+    el.toastContainer.appendChild(t);
+    setTimeout(() => t.remove(), 3400);
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem("ui_cases_theme") || "light";
+    applyTheme(saved);
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("ui_cases_theme", theme);
+    if (theme === "dark") {
+      el.themeIconSun.classList.remove("hidden");
+      el.themeIconMoon.classList.add("hidden");
+    } else {
+      el.themeIconSun.classList.add("hidden");
+      el.themeIconMoon.classList.remove("hidden");
+    }
+  }
+
+  function pushUndo() {
+    const snapshot = {
+      columns: [...state.columns],
+      hiddenColumns: [...state.hiddenColumns],
+      rows: state.rows.map((r) => ({
+        id: r.id,
+        data: { ...r.data },
+        original: { ...r.original },
+        modified: r.modified,
+        modifiedFields: [...r.modifiedFields]
+      }))
+    };
+    state.undoStack.push(snapshot);
+    if (state.undoStack.length > 20) state.undoStack.shift();
+    el.btnUndo.disabled = state.undoStack.length === 0;
+  }
+
+  function undoLastAction() {
+    if (state.undoStack.length === 0) return;
+    const prev = state.undoStack.pop();
+    state.columns = prev.columns;
+    state.hiddenColumns = new Set(prev.hiddenColumns);
+    state.rows = prev.rows;
+    state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
+    el.btnUndo.disabled = state.undoStack.length === 0;
+    persistAndRender("Undid last change");
+  }
+
+  let saveTimer = null;
+  function scheduleSave() {
+    el.saveIndicator.textContent = "Saving...";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const payload = {
+        fileName: state.fileName,
+        sheetName: state.sheetName,
+        columns: state.columns,
+        hiddenColumns: [...state.hiddenColumns],
+        rows: state.rows
+      };
+      const ok = await CasesDB.save(payload);
+      el.saveIndicator.textContent = ok ? "Auto-saved locally" : "Storage full (export .xlsx!)";
+    }, 180);
+  }
+
+  function persistAndRender(toastMsg) {
+    scheduleSave();
+    renderAll();
+    if (toastMsg) showToast(toastMsg, "success");
+  }
+
+  function loadDataset({ fileName, sheetName, columns, rows, ensureTracking = false, mode = "replace" }) {
+    pushUndo();
+
+    let finalCols = [...columns];
+    if (ensureTracking) {
+      const fm = ExcelEngine.detectFieldMap(finalCols);
+      if (!fm.status) finalCols.push("Status");
+      if (!fm.remarks) finalCols.push("Latest Remarks");
+      if (!fm.updatedAt) finalCols.push("Last Updated");
+    }
+
+    if (mode === "replace" || state.rows.length === 0) {
+      state.fileName = fileName;
+      state.sheetName = sheetName;
+      state.columns = finalCols;
+      state.hiddenColumns = new Set();
+      state.rows = rows.map((raw) => {
+        const data = {};
+        for (const c of finalCols) data[c] = raw[c] ?? "";
+        return {
+          id: uid(),
+          data,
+          original: { ...data },
+          modified: false,
+          modifiedFields: []
+        };
+      });
+      state.selectedIds.clear();
+      resetFiltersState();
+    } else if (mode === "append") {
+      for (const c of finalCols) {
+        if (!state.columns.includes(c)) state.columns.push(c);
+      }
+      for (const raw of rows) {
+        const data = {};
+        for (const c of state.columns) data[c] = raw[c] ?? "";
+        state.rows.push({
+          id: uid(),
+          data,
+          original: { ...data },
+          modified: false,
+          modifiedFields: []
+        });
+      }
+    } else if (mode === "merge") {
+      for (const c of finalCols) {
+        if (!state.columns.includes(c)) state.columns.push(c);
+      }
+      const fm = ExcelEngine.detectFieldMap(state.columns);
+      const makeKey = (obj) => {
+        const cr = fm.crNo ? String(obj[fm.crNo] || "").trim().toLowerCase() : "";
+        const ps = fm.ps ? String(obj[fm.ps] || "").trim().toLowerCase() : "";
+        return cr ? `${ps}::${cr}` : "";
+      };
+      const indexByKey = new Map();
+      state.rows.forEach((r) => {
+        const k = makeKey(r.data);
+        if (k) indexByKey.set(k, r);
+      });
+
+      let updatedCount = 0;
+      let addedCount = 0;
+      for (const raw of rows) {
+        const k = makeKey(raw);
+        const existing = k ? indexByKey.get(k) : null;
+        if (existing) {
+          for (const c of finalCols) {
+            const incoming = raw[c] ?? "";
+            if (incoming !== "" && incoming !== existing.data[c]) {
+              existing.data[c] = incoming;
+              if (!existing.modifiedFields.includes(c)) existing.modifiedFields.push(c);
+              existing.modified = true;
+            }
+          }
+          updatedCount++;
+        } else {
+          const data = {};
+          for (const c of state.columns) data[c] = raw[c] ?? "";
+          state.rows.push({
+            id: uid(),
+            data,
+            original: { ...data },
+            modified: true,
+            modifiedFields: [...finalCols]
+          });
+          addedCount++;
+        }
+      }
+      showToast(`Smart Merge: ${updatedCount} updated, ${addedCount} added`, "success");
+    }
+
+    state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
+    state.page = 1;
+    scheduleSave();
+    renderAll();
+  }
+
+  function resetFiltersState() {
+    state.filters = {
+      search: "",
+      ps: "",
+      status: "",
+      io: "",
+      age: "",
+      modifiedOnly: false,
+      kpiMode: "all"
+    };
+    state.sort = { column: "", dir: null };
+    el.searchInput.value = "";
+    el.filterPS.value = "";
+    el.filterStatus.value = "";
+    el.filterIO.value = "";
+    el.filterAge.value = "";
+    el.filterModifiedOnly.checked = false;
+  }
+
+  function getFilteredRows() {
+    const fm = state.fieldMap;
+    const q = state.filters.search.trim().toLowerCase();
+
+    let result = state.rows.filter((row) => {
+      const d = row.data;
+
+      if (state.filters.modifiedOnly && !row.modified) return false;
+      if (state.filters.kpiMode === "modified" && !row.modified) return false;
+
+      if (state.filters.kpiMode === "pending") {
+        const st = fm.status ? d[fm.status] : "";
+        if (ExcelEngine.classifyStatus(st) === "disposed") return false;
+      } else if (state.filters.kpiMode === "disposed") {
+        const st = fm.status ? d[fm.status] : "";
+        if (ExcelEngine.classifyStatus(st) !== "disposed") return false;
+      } else if (state.filters.kpiMode === "overdue") {
+        const st = fm.status ? d[fm.status] : "";
+        if (ExcelEngine.classifyStatus(st) === "disposed") return false;
+        const months = fm.date ? ExcelEngine.getAgeMonths(d[fm.date]) : null;
+        if (months === null || months <= 6) return false;
+      }
+
+      if (state.filters.ps && fm.ps && d[fm.ps] !== state.filters.ps) return false;
+      if (state.filters.status && fm.status && d[fm.status] !== state.filters.status) return false;
+      if (state.filters.io && fm.io && d[fm.io] !== state.filters.io) return false;
+
+      if (state.filters.age && fm.date) {
+        const m = ExcelEngine.getAgeMonths(d[fm.date]);
+        if (m === null) return false;
+        if (state.filters.age === "0-3m" && m > 3) return false;
+        if (state.filters.age === "3-6m" && (m <= 3 || m > 6)) return false;
+        if (state.filters.age === "6-12m" && (m <= 6 || m > 12)) return false;
+        if (state.filters.age === "12m+" && m <= 12) return false;
+      }
+
+      if (q) {
+        let matched = false;
+        for (const col of state.columns) {
+          if (String(d[col] || "").toLowerCase().includes(q)) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) return false;
+      }
+
+      return true;
+    });
+
+    if (state.sort.column && state.sort.dir) {
+      const col = state.sort.column;
+      const mult = state.sort.dir === "asc" ? 1 : -1;
+      result = [...result].sort((a, b) => {
+        const va = String(a.data[col] ?? "").trim();
+        const vb = String(b.data[col] ?? "").trim();
+        if (va === vb) return 0;
+        if (!va) return 1;
+        if (!vb) return -1;
+        const na = Number(va);
+        const nb = Number(vb);
+        if (!isNaN(na) && !isNaN(nb)) return (na - nb) * mult;
+        return va.localeCompare(vb, undefined, { numeric: true, sensitivity: "base" }) * mult;
+      });
+    }
+
+    return result;
+  }
+
+  function renderAll() {
+    const hasData = state.columns.length > 0;
+    el.emptyState.classList.toggle("hidden", hasData);
+    el.workspace.classList.toggle("hidden", !hasData);
+    el.btnExportMenu.disabled = !hasData;
+    el.btnSummaryModal.disabled = !hasData;
+
+    if (!hasData) {
+      el.datasetMeta.textContent = "No Excel file loaded — import an .xlsx/.csv file or load a template";
+      return;
+    }
+
+    const modifiedTotal = state.rows.filter((r) => r.modified).length;
+    el.datasetMeta.textContent = `${state.fileName} (${state.sheetName}) • ${state.rows.length} cases • ${modifiedTotal} updated`;
+
+    populateFilterDropdowns();
+    const filtered = getFilteredRows();
+    updateKPIs(filtered.length);
+    renderBulkBar();
+    renderTable(filtered);
+  }
+
+  function populateFilterDropdowns() {
+    const fm = state.fieldMap;
+
+    const fillSelect = (selectEl, colName, defaultLabel, currentVal) => {
+      selectEl.innerHTML = "";
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = defaultLabel;
+      selectEl.appendChild(defOpt);
+
+      if (!colName) {
+        selectEl.disabled = true;
+        return;
+      }
+      selectEl.disabled = false;
+      const values = [...new Set(state.rows.map((r) => r.data[colName]).filter((v) => v && v.trim() !== ""))]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      for (const v of values) {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        selectEl.appendChild(opt);
+      }
+      selectEl.value = values.includes(currentVal) ? currentVal : "";
+    };
+
+    fillSelect(el.filterPS, fm.ps, "All Police Stations", state.filters.ps);
+    fillSelect(el.filterStatus, fm.status, "All Statuses", state.filters.status);
+    fillSelect(el.filterIO, fm.io, "All IOs", state.filters.io);
+    el.filterAge.disabled = !fm.date;
+
+    // Populate bulk field select
+    const prevBulk = el.bulkFieldSelect.value;
+    el.bulkFieldSelect.innerHTML = '<option value="">Select field to update...</option>';
+    for (const c of state.columns) {
+      const opt = document.createElement("option");
+      opt.value = c;
+      opt.textContent = c;
+      el.bulkFieldSelect.appendChild(opt);
+    }
+    if (state.columns.includes(prevBulk)) {
+      el.bulkFieldSelect.value = prevBulk;
+    } else if (fm.status) {
+      el.bulkFieldSelect.value = fm.status;
+    }
+  }
+
+  function updateKPIs(filteredCount) {
+    const fm = state.fieldMap;
+    let pending = 0;
+    let disposed = 0;
+    let overdue = 0;
+    let modified = 0;
+
+    for (const r of state.rows) {
+      if (r.modified) modified++;
+      const st = fm.status ? r.data[fm.status] : "";
+      const kind = ExcelEngine.classifyStatus(st);
+      if (kind === "disposed") {
+        disposed++;
+      } else {
+        pending++;
+        const months = fm.date ? ExcelEngine.getAgeMonths(r.data[fm.date]) : null;
+        if (months !== null && months > 6) overdue++;
+      }
+    }
+
+    el.kpiTotal.textContent = state.rows.length;
+    el.kpiPending.textContent = pending;
+    el.kpiDisposed.textContent = disposed;
+    el.kpiOverdue.textContent = overdue;
+    el.kpiModified.textContent = modified;
+    el.kpiFilteredNote.textContent = filteredCount === state.rows.length
+      ? "All loaded rows"
+      : `${filteredCount} matching filters`;
+  }
+
+  function getVisibleColumns() {
+    return state.columns.filter((c) => !state.hiddenColumns.has(c));
+  }
+
+  function renderTable(filtered) {
+    const visibleCols = getVisibleColumns();
+    el.visibleColCount.textContent = `${visibleCols.length}/${state.columns.length}`;
+
+    // Header
+    el.tableHead.innerHTML = "";
+    const headTr = document.createElement("tr");
+
+    const checkTh = document.createElement("th");
+    checkTh.className = "col-checkbox";
+    const selectAllCb = document.createElement("input");
+    selectAllCb.type = "checkbox";
+    selectAllCb.title = "Select all visible on this page";
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+    if (state.page > totalPages) state.page = totalPages;
+    const startIdx = (state.page - 1) * state.pageSize;
+    const pageRows = filtered.slice(startIdx, startIdx + state.pageSize);
+
+    selectAllCb.checked = pageRows.length > 0 && pageRows.every((r) => state.selectedIds.has(r.id));
+    selectAllCb.addEventListener("change", () => {
+      for (const r of pageRows) {
+        if (selectAllCb.checked) state.selectedIds.add(r.id);
+        else state.selectedIds.delete(r.id);
+      }
+      renderBulkBar();
+      renderTable(filtered);
+    });
+    checkTh.appendChild(selectAllCb);
+    headTr.appendChild(checkTh);
+
+    for (const col of visibleCols) {
+      const th = document.createElement("th");
+      th.className = "sortable";
+      th.textContent = col;
+      if (state.sort.column === col && state.sort.dir) {
+        const arrow = document.createElement("span");
+        arrow.className = "sort-arrow";
+        arrow.textContent = state.sort.dir === "asc" ? "▲" : "▼";
+        th.appendChild(arrow);
+      }
+      th.addEventListener("click", () => {
+        if (state.sort.column !== col) {
+          state.sort = { column: col, dir: "asc" };
+        } else if (state.sort.dir === "asc") {
+          state.sort.dir = "desc";
+        } else {
+          state.sort = { column: "", dir: null };
+        }
+        renderTable(getFilteredRows());
+      });
+      headTr.appendChild(th);
+    }
+
+    const actTh = document.createElement("th");
+    actTh.className = "col-actions";
+    actTh.textContent = "Actions";
+    headTr.appendChild(actTh);
+    el.tableHead.appendChild(headTr);
+
+    // Body
+    el.tableBody.innerHTML = "";
+    if (pageRows.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = visibleCols.length + 2;
+      td.style.textAlign = "center";
+      td.style.padding = "32px";
+      td.style.color = "var(--text-muted)";
+      td.textContent = "No cases match your current search or filters.";
+      tr.appendChild(td);
+      el.tableBody.appendChild(tr);
+    } else {
+      const fm = state.fieldMap;
+      const frag = document.createDocumentFragment();
+
+      for (const row of pageRows) {
+        const tr = document.createElement("tr");
+        if (row.modified) tr.classList.add("is-modified");
+        if (state.selectedIds.has(row.id)) tr.classList.add("is-selected");
+
+        // Checkbox
+        const cbTd = document.createElement("td");
+        cbTd.className = "col-checkbox";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = state.selectedIds.has(row.id);
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.selectedIds.add(row.id);
+          else state.selectedIds.delete(row.id);
+          renderBulkBar();
+          tr.classList.toggle("is-selected", cb.checked);
+        });
+        cbTd.appendChild(cb);
+        tr.appendChild(cbTd);
+
+        // Data cells
+        for (const col of visibleCols) {
+          const td = document.createElement("td");
+          td.className = "cell-editable";
+          if (row.modifiedFields.includes(col)) td.classList.add("cell-changed");
+          td.title = "Click to edit inline";
+
+          const val = row.data[col] ?? "";
+          if (col === fm.status && val) {
+            const pill = document.createElement("span");
+            const kind = ExcelEngine.classifyStatus(val);
+            pill.className = `status-pill status-${kind}`;
+            pill.textContent = val;
+            td.appendChild(pill);
+          } else {
+            td.textContent = val;
+          }
+
+          td.addEventListener("click", (e) => {
+            if (e.target.tagName === "INPUT") return;
+            startInlineEdit(td, row, col);
+          });
+
+          tr.appendChild(td);
+        }
+
+        // Actions
+        const actTd = document.createElement("td");
+        actTd.className = "col-actions";
+        const actWrap = document.createElement("div");
+        actWrap.className = "row-actions";
+
+        const btnEdit = document.createElement("button");
+        btnEdit.className = "btn btn-outline btn-sm";
+        btnEdit.textContent = "Update";
+        btnEdit.addEventListener("click", () => openDrawerForRow(row.id));
+        actWrap.appendChild(btnEdit);
+
+        if (row.modified) {
+          const btnRev = document.createElement("button");
+          btnRev.className = "btn btn-ghost btn-sm";
+          btnRev.title = "Revert row to original";
+          btnRev.textContent = "↺";
+          btnRev.addEventListener("click", () => revertRow(row.id));
+          actWrap.appendChild(btnRev);
+        }
+
+        actTd.appendChild(actWrap);
+        tr.appendChild(actTd);
+        frag.appendChild(tr);
+      }
+
+      el.tableBody.appendChild(frag);
+    }
+
+    // Pagination footer
+    const showingStart = filtered.length === 0 ? 0 : startIdx + 1;
+    const showingEnd = Math.min(startIdx + pageRows.length, filtered.length);
+    el.paginationInfo.textContent = `Showing ${showingStart}-${showingEnd} of ${filtered.length} cases`;
+    el.pageLabel.textContent = `Page ${state.page} / ${totalPages}`;
+    el.btnPrevPage.disabled = state.page <= 1;
+    el.btnNextPage.disabled = state.page >= totalPages;
+  }
+
+  function startInlineEdit(td, row, col) {
+    if (td.querySelector("input")) return;
+    const prevVal = row.data[col] ?? "";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "inline-editor";
+    input.value = prevVal;
+    if (col === state.fieldMap.status) {
+      input.setAttribute("list", "statusSuggestions");
+    }
+
+    td.innerHTML = "";
+    td.appendChild(input);
+    input.focus();
+    input.select();
+
+    let finished = false;
+    const commit = (save) => {
+      if (finished) return;
+      finished = true;
+      const nextVal = input.value.trim();
+      if (save && nextVal !== prevVal) {
+        updateRowFields(row.id, { [col]: nextVal });
+      } else {
+        renderTable(getFilteredRows());
+      }
+    };
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        commit(false);
+      }
+    });
+    input.addEventListener("blur", () => commit(true));
+  }
+
+  function updateRowFields(rowId, patch, recordUndo = true) {
+    const row = state.rows.find((r) => r.id === rowId);
+    if (!row) return false;
+    if (recordUndo) pushUndo();
+
+    const tsCol = state.fieldMap.updatedAt;
+    const prevTs = tsCol ? row.data[tsCol] : "";
+    let changed = false;
+    for (const [k, v] of Object.entries(patch)) {
+      const val = String(v ?? "").trim();
+      if (row.data[k] !== val) {
+        row.data[k] = val;
+        changed = true;
+        if (val !== row.original[k]) {
+          if (!row.modifiedFields.includes(k)) row.modifiedFields.push(k);
+        } else {
+          row.modifiedFields = row.modifiedFields.filter((f) => f !== k);
+        }
+      }
+    }
+
+    if (changed) {
+      const userEditedTs = Object.prototype.hasOwnProperty.call(patch, tsCol) && patch[tsCol] !== prevTs;
+      if (tsCol && !userEditedTs) {
+        row.data[tsCol] = ExcelEngine.formatTimestampNow();
+        if (!row.modifiedFields.includes(tsCol)) row.modifiedFields.push(tsCol);
+      }
+      row.modified = row.modifiedFields.length > 0;
+      persistAndRender();
+    }
+    return changed;
+  }
+
+  function revertRow(rowId) {
+    const row = state.rows.find((r) => r.id === rowId);
+    if (!row || !row.modified) return;
+    pushUndo();
+    row.data = { ...row.original };
+    row.modified = false;
+    row.modifiedFields = [];
+    persistAndRender("Row reverted to original Excel value");
+  }
+
+  function renderBulkBar() {
+    const count = state.selectedIds.size;
+    el.bulkBar.classList.toggle("hidden", count === 0);
+    el.selectedCount.textContent = count;
+  }
+
+  function applyBulkUpdate() {
+    const field = el.bulkFieldSelect.value;
+    const val = el.bulkValueInput.value.trim();
+    if (!field) {
+      showToast("Select a field to update", "error");
+      return;
+    }
+    if (state.selectedIds.size === 0) return;
+
+    pushUndo();
+    const tsCol = state.fieldMap.updatedAt;
+    const now = ExcelEngine.formatTimestampNow();
+    let updated = 0;
+
+    for (const row of state.rows) {
+      if (!state.selectedIds.has(row.id)) continue;
+      if (row.data[field] !== val) {
+        row.data[field] = val;
+        if (!row.modifiedFields.includes(field)) row.modifiedFields.push(field);
+        if (tsCol && field !== tsCol) {
+          row.data[tsCol] = now;
+          if (!row.modifiedFields.includes(tsCol)) row.modifiedFields.push(tsCol);
+        }
+        row.modified = true;
+        updated++;
+      }
+    }
+
+    el.bulkValueInput.value = "";
+    persistAndRender(`Updated ${field} for ${updated} selected cases`);
+  }
+
+  function bulkDeleteSelected() {
+    if (state.selectedIds.size === 0) return;
+    if (!confirm(`Delete ${state.selectedIds.size} selected case(s)? You can Undo if needed.`)) return;
+    pushUndo();
+    state.rows = state.rows.filter((r) => !state.selectedIds.has(r.id));
+    state.selectedIds.clear();
+    persistAndRender("Deleted selected cases");
+  }
+
+  // Drawer Logic
+  function openDrawerForRow(rowId) {
+    state.isCreatingNew = false;
+    state.activeDrawerRowId = rowId;
+    const row = state.rows.find((r) => r.id === rowId);
+    if (!row) return;
+
+    const fm = state.fieldMap;
+    const cr = fm.crNo && row.data[fm.crNo] ? `Cr.No ${row.data[fm.crNo]}` : "Case Details";
+    const ps = fm.ps && row.data[fm.ps] ? row.data[fm.ps] : state.sheetName;
+    el.drawerTitle.textContent = cr;
+    el.drawerSubtitle.textContent = ps;
+    el.btnDrawerRevert.classList.toggle("hidden", !row.modified);
+    el.btnDrawerPrev.disabled = false;
+    el.btnDrawerNext.disabled = false;
+    el.btnDrawerSaveNext.classList.remove("hidden");
+
+    renderDrawerForm(row.data);
+    el.drawerBackdrop.classList.remove("hidden");
+  }
+
+  function openDrawerForNewCase() {
+    state.isCreatingNew = true;
+    state.activeDrawerRowId = null;
+    el.drawerTitle.textContent = "Add New UI Case";
+    el.drawerSubtitle.textContent = "New Record";
+    el.btnDrawerRevert.classList.add("hidden");
+    el.btnDrawerPrev.disabled = true;
+    el.btnDrawerNext.disabled = true;
+    el.btnDrawerSaveNext.classList.add("hidden");
+
+    const blank = {};
+    for (const col of state.columns) blank[col] = "";
+    const slCol = state.columns.find((c) => /^(sl|s\.?no)/i.test(c));
+    if (slCol) blank[slCol] = String(state.rows.length + 1);
+    if (state.fieldMap.status) blank[state.fieldMap.status] = "Under Investigation";
+
+    renderDrawerForm(blank);
+    el.drawerBackdrop.classList.remove("hidden");
+  }
+
+  function renderDrawerForm(data) {
+    const fm = state.fieldMap;
+    const statusCol = fm.status;
+
+    el.quickStatusBox.classList.toggle("hidden", !statusCol);
+    el.quickStatusPills.innerHTML = "";
+    if (statusCol) {
+      for (const st of QUICK_STATUSES) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "status-choice" + (data[statusCol] === st ? " active" : "");
+        btn.textContent = st;
+        btn.addEventListener("click", () => {
+          const input = el.drawerForm.querySelector(`[data-col="${CSS.escape(statusCol)}"]`);
+          if (input) input.value = st;
+          el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+        });
+        el.quickStatusPills.appendChild(btn);
+      }
+    }
+
+    el.drawerForm.innerHTML = "";
+    for (const col of state.columns) {
+      const group = document.createElement("div");
+      group.className = "form-group";
+
+      const label = document.createElement("label");
+      label.className = "field-label";
+      label.textContent = col;
+      group.appendChild(label);
+
+      const isLong = /remark|reason|section|accused|detail|note|action/i.test(col) || String(data[col] || "").length > 75;
+      const input = document.createElement(isLong ? "textarea" : "input");
+      if (!isLong) input.type = "text";
+      input.className = "form-control";
+      input.value = data[col] ?? "";
+      input.setAttribute("data-col", col);
+      if (col === statusCol) input.setAttribute("list", "statusSuggestions");
+
+      group.appendChild(input);
+      el.drawerForm.appendChild(group);
+    }
+  }
+
+  function collectDrawerFormData() {
+    const out = {};
+    el.drawerForm.querySelectorAll("[data-col]").forEach((ctrl) => {
+      out[ctrl.getAttribute("data-col")] = ctrl.value.trim();
+    });
+    return out;
+  }
+
+  function saveDrawer(goNext = false) {
+    const formData = collectDrawerFormData();
+    if (state.isCreatingNew) {
+      pushUndo();
+      if (state.fieldMap.updatedAt && !formData[state.fieldMap.updatedAt]) {
+        formData[state.fieldMap.updatedAt] = ExcelEngine.formatTimestampNow();
+      }
+      state.rows.unshift({
+        id: uid(),
+        data: formData,
+        original: { ...formData },
+        modified: true,
+        modifiedFields: [...state.columns]
+      });
+      closeDrawer();
+      persistAndRender("New case added");
+      return;
+    }
+
+    updateRowFields(state.activeDrawerRowId, formData);
+    showToast("Case updated", "success");
+    if (goNext) {
+      navigateDrawer(1);
+    } else {
+      closeDrawer();
+    }
+  }
+
+  function navigateDrawer(delta) {
+    const filtered = getFilteredRows();
+    const idx = filtered.findIndex((r) => r.id === state.activeDrawerRowId);
+    if (idx === -1) return;
+    const target = filtered[idx + delta];
+    if (!target) {
+      showToast(delta > 0 ? "Reached end of filtered list" : "Already at first case");
+      return;
+    }
+    openDrawerForRow(target.id);
+  }
+
+  function closeDrawer() {
+    el.drawerBackdrop.classList.add("hidden");
+    state.activeDrawerRowId = null;
+    state.isCreatingNew = false;
+  }
+
+  // Import Modal Logic
+  async function handleFileSelected(file) {
+    if (!file) return;
+    try {
+      const workbook = await ExcelEngine.readWorkbookFile(file);
+      if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+        showToast("No worksheets found in this file", "error");
+        return;
+      }
+      state.pendingWorkbook = workbook;
+      state.pendingFileName = file.name;
+      el.importFileName.textContent = file.name;
+
+      el.importSheetSelect.innerHTML = "";
+      for (const name of workbook.SheetNames) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        el.importSheetSelect.appendChild(opt);
+      }
+      el.importModeSelect.value = state.rows.length > 0 ? "merge" : "replace";
+      renderImportPreview();
+      el.importModalBackdrop.classList.remove("hidden");
+    } catch (err) {
+      showToast("Failed to read Excel file: " + err.message, "error");
+    }
+  }
+
+  function renderImportPreview() {
+    if (!state.pendingWorkbook) return;
+    const sheetName = el.importSheetSelect.value;
+    const parsed = ExcelEngine.parseWorksheet(state.pendingWorkbook, sheetName);
+    el.importPreviewMeta.textContent = `${parsed.rows.length} rows • ${parsed.columns.length} columns detected`;
+
+    el.importPreviewTable.innerHTML = "";
+    if (parsed.columns.length === 0) {
+      el.importPreviewTable.innerHTML = '<div style="padding:14px;color:var(--text-muted)">Empty worksheet</div>';
+      return;
+    }
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    for (const c of parsed.columns) {
+      const th = document.createElement("th");
+      th.textContent = c;
+      htr.appendChild(th);
+    }
+    thead.appendChild(htr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (const r of parsed.rows.slice(0, 5)) {
+      const tr = document.createElement("tr");
+      for (const c of parsed.columns) {
+        const td = document.createElement("td");
+        td.textContent = r[c] || "";
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    el.importPreviewTable.appendChild(table);
+  }
+
+  function confirmImport() {
+    if (!state.pendingWorkbook) return;
+    const sheetName = el.importSheetSelect.value;
+    const parsed = ExcelEngine.parseWorksheet(state.pendingWorkbook, sheetName);
+    if (parsed.columns.length === 0) {
+      showToast("Selected sheet has no headers/data", "error");
+      return;
+    }
+    loadDataset({
+      fileName: state.pendingFileName,
+      sheetName,
+      columns: parsed.columns,
+      rows: parsed.rows,
+      ensureTracking: el.importAddTrackingCols.checked,
+      mode: el.importModeSelect.value
+    });
+    closeImportModal();
+    showToast(`Imported ${parsed.rows.length} cases from ${state.pendingFileName}`, "success");
+  }
+
+  function closeImportModal() {
+    el.importModalBackdrop.classList.add("hidden");
+    state.pendingWorkbook = null;
+    state.pendingFileName = "";
+    el.excelFileInput.value = "";
+  }
+
+  // Export Logic
+  function handleExport(mode) {
+    el.exportDropdown.classList.add("hidden");
+    if (state.rows.length === 0) return;
+
+    const baseName = (state.fileName || "UI_Cases").replace(/\.(xlsx|xls|csv)$/i, "");
+    const dateTag = new Date().toISOString().slice(0, 10);
+
+    if (mode === "csv") {
+      const rows = getFilteredRows();
+      ExcelEngine.exportToCSV({
+        fileName: `${baseName}_updated_${dateTag}.csv`,
+        columns: state.columns,
+        rows
+      });
+      showToast(`Exported ${rows.length} cases to CSV`, "success");
+      return;
+    }
+
+    let rowsToExport = state.rows;
+    let suffix = "updated";
+    if (mode === "filtered") {
+      rowsToExport = getFilteredRows();
+      suffix = "filtered";
+    } else if (mode === "modified") {
+      rowsToExport = state.rows.filter((r) => r.modified);
+      suffix = "modified_only";
+      if (rowsToExport.length === 0) {
+        showToast("No modified rows to export yet", "error");
+        return;
+      }
+    }
+
+    ExcelEngine.exportToExcel({
+      fileName: `${baseName}_${suffix}_${dateTag}.xlsx`,
+      sheetName: state.sheetName || "UI Cases",
+      columns: state.columns,
+      rows: rowsToExport,
+      fieldMap: state.fieldMap,
+      includeSummary: true
+    });
+    showToast(`Exported ${rowsToExport.length} cases to Excel (.xlsx)`, "success");
+  }
+
+  // Summary Modal
+  function openSummaryModal() {
+    const fm = state.fieldMap;
+    el.summaryModalBody.innerHTML = "";
+    const grid = document.createElement("div");
+    grid.className = "summary-grid";
+
+    const buildPanel = (title, mapEntries, onRowClick) => {
+      const panel = document.createElement("div");
+      panel.className = "summary-panel";
+      const h4 = document.createElement("h4");
+      h4.textContent = title;
+      panel.appendChild(h4);
+
+      const list = document.createElement("div");
+      list.className = "summary-list";
+      if (mapEntries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "summary-row";
+        empty.textContent = "No matching column detected";
+        list.appendChild(empty);
+      } else {
+        for (const [label, count] of mapEntries) {
+          const row = document.createElement("div");
+          row.className = "summary-row";
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = label;
+          const cntSpan = document.createElement("span");
+          cntSpan.className = "summary-count";
+          cntSpan.textContent = count;
+          row.append(nameSpan, cntSpan);
+          if (onRowClick) row.addEventListener("click", () => onRowClick(label));
+          list.appendChild(row);
+        }
+      }
+      panel.appendChild(list);
+      return panel;
+    };
+
+    const countBy = (colName) => {
+      if (!colName) return [];
+      const m = new Map();
+      for (const r of state.rows) {
+        const val = r.data[colName] || "(Blank)";
+        m.set(val, (m.get(val) || 0) + 1);
+      }
+      return [...m.entries()].sort((a, b) => b[1] - a[1]);
+    };
+
+    grid.appendChild(
+      buildPanel("Status Breakdown (click to filter)", countBy(fm.status), (val) => {
+        if (val !== "(Blank)" && fm.status) {
+          state.filters.status = val;
+          el.filterStatus.value = val;
+          state.page = 1;
+          el.summaryModalBackdrop.classList.add("hidden");
+          renderAll();
+        }
+      })
+    );
+
+    grid.appendChild(
+      buildPanel("Police Station Breakdown (click to filter)", countBy(fm.ps), (val) => {
+        if (val !== "(Blank)" && fm.ps) {
+          state.filters.ps = val;
+          el.filterPS.value = val;
+          state.page = 1;
+          el.summaryModalBackdrop.classList.add("hidden");
+          renderAll();
+        }
+      })
+    );
+
+    if (fm.io) {
+      grid.appendChild(
+        buildPanel("Investigating Officer Breakdown", countBy(fm.io), (val) => {
+          if (val !== "(Blank)") {
+            state.filters.io = val;
+            el.filterIO.value = val;
+            state.page = 1;
+            el.summaryModalBackdrop.classList.add("hidden");
+            renderAll();
+          }
+        })
+      );
+    }
+
+    el.summaryModalBody.appendChild(grid);
+    el.summaryModalBackdrop.classList.remove("hidden");
+  }
+
+  // Utility Modals (Add Column / Manage Columns)
+  function openAddColumnModal() {
+    el.utilityModalTitle.textContent = "Add New Column";
+    el.utilityModalBody.innerHTML = `
+      <div class="form-group">
+        <label class="field-label" for="newColNameInput">Column Name</label>
+        <input id="newColNameInput" class="form-control" type="text" placeholder="e.g., SP Review Remarks, Action Taken, Court No" />
+      </div>
+      <div class="form-group">
+        <label class="field-label" for="newColDefaultInput">Default Value (optional)</label>
+        <input id="newColDefaultInput" class="form-control" type="text" placeholder="Leave empty for blank cells" />
+      </div>
+    `;
+    el.utilityModalFooter.innerHTML = "";
+    const btnCancel = document.createElement("button");
+    btnCancel.className = "btn btn-outline";
+    btnCancel.textContent = "Cancel";
+    btnCancel.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
+
+    const btnAdd = document.createElement("button");
+    btnAdd.className = "btn btn-primary";
+    btnAdd.textContent = "Add Column";
+    btnAdd.addEventListener("click", () => {
+      const name = document.getElementById("newColNameInput").value.trim();
+      const def = document.getElementById("newColDefaultInput").value.trim();
+      if (!name) return showToast("Enter a column name", "error");
+      if (state.columns.includes(name)) return showToast("Column already exists", "error");
+
+      pushUndo();
+      state.columns.push(name);
+      for (const r of state.rows) {
+        r.data[name] = def;
+        r.original[name] = "";
+        if (def !== "") {
+          r.modified = true;
+          r.modifiedFields.push(name);
+        }
+      }
+      state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
+      el.utilityModalBackdrop.classList.add("hidden");
+      persistAndRender(`Added column "${name}"`);
+    });
+
+    el.utilityModalFooter.append(btnCancel, btnAdd);
+    el.utilityModalBackdrop.classList.remove("hidden");
+    setTimeout(() => document.getElementById("newColNameInput").focus(), 50);
+  }
+
+  function openManageColumnsModal() {
+    el.utilityModalTitle.textContent = "Show / Hide Columns";
+    el.utilityModalBody.innerHTML = '<p style="margin:0;font-size:12px;color:var(--text-muted)">Hidden columns are still preserved during Excel export.</p>';
+
+    const list = document.createElement("div");
+    list.className = "col-checklist";
+    for (const col of state.columns) {
+      const label = document.createElement("label");
+      label.className = "col-check-item";
+      const span = document.createElement("span");
+      span.textContent = col;
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !state.hiddenColumns.has(col);
+      cb.addEventListener("change", () => {
+        if (cb.checked) state.hiddenColumns.delete(col);
+        else state.hiddenColumns.add(col);
+        scheduleSave();
+        renderTable(getFilteredRows());
+      });
+      label.append(span, cb);
+      list.appendChild(label);
+    }
+    el.utilityModalBody.appendChild(list);
+
+    el.utilityModalFooter.innerHTML = "";
+    const btnShowAll = document.createElement("button");
+    btnShowAll.className = "btn btn-outline";
+    btnShowAll.textContent = "Show All";
+    btnShowAll.addEventListener("click", () => {
+      state.hiddenColumns.clear();
+      el.utilityModalBackdrop.classList.add("hidden");
+      persistAndRender();
+    });
+    const btnDone = document.createElement("button");
+    btnDone.className = "btn btn-primary";
+    btnDone.textContent = "Done";
+    btnDone.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
+    el.utilityModalFooter.append(btnShowAll, btnDone);
+    el.utilityModalBackdrop.classList.remove("hidden");
+  }
+
+  // Event Wiring
+  function bindEvents() {
+    el.btnThemeToggle.addEventListener("click", () => {
+      const curr = document.documentElement.getAttribute("data-theme");
+      applyTheme(curr === "dark" ? "light" : "dark");
+    });
+
+    el.btnImportExcel.addEventListener("click", () => el.excelFileInput.click());
+    el.btnEmptyImport.addEventListener("click", () => el.excelFileInput.click());
+    el.excelFileInput.addEventListener("change", (e) => {
+      if (e.target.files[0]) handleFileSelected(e.target.files[0]);
+    });
+
+    // Drag and Drop on Dropzone and Whole Window
+    ["dragenter", "dragover"].forEach((evt) => {
+      el.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        el.dropzone.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach((evt) => {
+      el.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        el.dropzone.classList.remove("dragover");
+      });
+    });
+    document.body.addEventListener("dragover", (e) => e.preventDefault());
+    document.body.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file && /\.(xlsx|xls|csv)$/i.test(file.name)) {
+        handleFileSelected(file);
+      }
+    });
+
+    el.btnDownloadTemplate.addEventListener("click", () => {
+      ExcelEngine.downloadBlankTemplate();
+      showToast("Downloaded UI_Cases_Template.xlsx", "success");
+    });
+
+    el.btnLoadDemo.addEventListener("click", () => {
+      const demo = ExcelEngine.getDemoDataset();
+      loadDataset({
+        fileName: demo.fileName,
+        sheetName: demo.sheetName,
+        columns: demo.columns,
+        rows: demo.rows,
+        ensureTracking: false,
+        mode: "replace"
+      });
+      showToast("Loaded sample UI Cases dataset", "success");
+    });
+
+    // Export dropdown
+    el.btnExportMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      el.exportDropdown.classList.toggle("hidden");
+    });
+    document.addEventListener("click", (e) => {
+      if (!el.exportDropdown.contains(e.target) && e.target !== el.btnExportMenu) {
+        el.exportDropdown.classList.add("hidden");
+      }
+    });
+    el.exportDropdown.querySelectorAll("[data-export]").forEach((btn) => {
+      btn.addEventListener("click", () => handleExport(btn.getAttribute("data-export")));
+    });
+
+    // Import Modal
+    el.importSheetSelect.addEventListener("change", renderImportPreview);
+    el.btnCloseImportModal.addEventListener("click", closeImportModal);
+    el.btnCancelImport.addEventListener("click", closeImportModal);
+    el.btnConfirmImport.addEventListener("click", confirmImport);
+
+    // KPI Click Filter
+    document.querySelectorAll("[data-kpi-filter]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const mode = card.getAttribute("data-kpi-filter");
+        state.filters.kpiMode = state.filters.kpiMode === mode ? "all" : mode;
+        state.page = 1;
+        renderTable(getFilteredRows());
+      });
+    });
+
+    // Filters
+    el.searchInput.addEventListener("input", () => {
+      state.filters.search = el.searchInput.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterPS.addEventListener("change", () => {
+      state.filters.ps = el.filterPS.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterStatus.addEventListener("change", () => {
+      state.filters.status = el.filterStatus.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterIO.addEventListener("change", () => {
+      state.filters.io = el.filterIO.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterAge.addEventListener("change", () => {
+      state.filters.age = el.filterAge.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterModifiedOnly.addEventListener("change", () => {
+      state.filters.modifiedOnly = el.filterModifiedOnly.checked;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.btnResetFilters.addEventListener("click", () => {
+      resetFiltersState();
+      state.page = 1;
+      renderAll();
+    });
+
+    // Pagination
+    el.pageSizeSelect.addEventListener("change", () => {
+      state.pageSize = Number(el.pageSizeSelect.value) || 50;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.btnPrevPage.addEventListener("click", () => {
+      if (state.page > 1) {
+        state.page--;
+        renderTable(getFilteredRows());
+      }
+    });
+    el.btnNextPage.addEventListener("click", () => {
+      state.page++;
+      renderTable(getFilteredRows());
+    });
+
+    // Workspace Actions
+    el.btnAddCase.addEventListener("click", openDrawerForNewCase);
+    el.btnAddColumn.addEventListener("click", openAddColumnModal);
+    el.btnManageColumns.addEventListener("click", openManageColumnsModal);
+    el.btnUndo.addEventListener("click", undoLastAction);
+    el.btnClearData.addEventListener("click", async () => {
+      if (!confirm("Clear the current dataset from browser storage? Export your Excel file first if needed.")) return;
+      await CasesDB.clear();
+      state.fileName = "";
+      state.sheetName = "";
+      state.columns = [];
+      state.hiddenColumns.clear();
+      state.rows = [];
+      state.selectedIds.clear();
+      state.undoStack = [];
+      el.btnUndo.disabled = true;
+      renderAll();
+      showToast("Cleared workspace data");
+    });
+
+    // Bulk actions
+    el.btnApplyBulk.addEventListener("click", applyBulkUpdate);
+    el.btnBulkDelete.addEventListener("click", bulkDeleteSelected);
+    el.btnClearSelection.addEventListener("click", () => {
+      state.selectedIds.clear();
+      renderBulkBar();
+      renderTable(getFilteredRows());
+    });
+
+    // Drawer
+    el.btnCloseDrawer.addEventListener("click", closeDrawer);
+    el.btnDrawerCancel.addEventListener("click", closeDrawer);
+    el.btnDrawerSave.addEventListener("click", () => saveDrawer(false));
+    el.btnDrawerSaveNext.addEventListener("click", () => saveDrawer(true));
+    el.btnDrawerPrev.addEventListener("click", () => navigateDrawer(-1));
+    el.btnDrawerNext.addEventListener("click", () => navigateDrawer(1));
+    el.btnDrawerRevert.addEventListener("click", () => {
+      if (state.activeDrawerRowId) {
+        revertRow(state.activeDrawerRowId);
+        openDrawerForRow(state.activeDrawerRowId);
+      }
+    });
+    el.drawerBackdrop.addEventListener("click", (e) => {
+      if (e.target === el.drawerBackdrop) closeDrawer();
+    });
+
+    // Summary Modal
+    el.btnSummaryModal.addEventListener("click", openSummaryModal);
+    el.btnCloseSummaryModal.addEventListener("click", () => el.summaryModalBackdrop.classList.add("hidden"));
+    el.btnCloseSummaryBtn.addEventListener("click", () => el.summaryModalBackdrop.classList.add("hidden"));
+    el.btnExportSummaryExcel.addEventListener("click", () => handleExport("all"));
+
+    // Utility Modal
+    el.btnCloseUtilityModal.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
+  }
+
+  async function init() {
+    initTheme();
+    bindEvents();
+
+    const saved = await CasesDB.load();
+    if (saved && Array.isArray(saved.columns) && saved.columns.length > 0) {
+      state.fileName = saved.fileName || "Saved_UI_Cases.xlsx";
+      state.sheetName = saved.sheetName || "UI Cases";
+      state.columns = saved.columns;
+      state.hiddenColumns = new Set(saved.hiddenColumns || []);
+      state.rows = saved.rows || [];
+      state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
+      renderAll();
+    } else {
+      renderAll();
+    }
+  }
+
+  init();
+})();

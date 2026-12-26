@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UI Cases Update Portal — Excel Import & Export</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f2942'/%3E%3Cpath d='M9 8h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zm1 4v2h12v-2H10zm0 4v2h8v-2h-8zm0 4v2h10v-2H10z' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+            <polyline points="10 9 9 9 8 9"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">UI Cases Update Portal</h1>
+          <p class="brand-subtitle" id="datasetMeta">No Excel file loaded — import an .xlsx/.csv file or load a template</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" hidden />
+        <button class="btn btn-primary" id="btnImportExcel" title="Import Excel or CSV file">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Import Excel
+        </button>
+        <div class="dropdown-wrap">
+          <button class="btn btn-success" id="btnExportMenu" disabled title="Export updated Excel workbook">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export Excel
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="dropdown-menu hidden" id="exportDropdown">
+            <button class="dropdown-item" data-export="all">
+              <strong>Export All Cases (.xlsx)</strong>
+              <span>Includes all rows + Summary sheet</span>
+            </button>
+            <button class="dropdown-item" data-export="filtered">
+              <strong>Export Filtered View (.xlsx)</strong>
+              <span>Only currently visible/filtered cases</span>
+            </button>
+            <button class="dropdown-item" data-export="modified">
+              <strong>Export Updated Cases Only (.xlsx)</strong>
+              <span>Only rows modified in this workspace</span>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" data-export="csv">
+              <strong>Export Filtered as CSV (.csv)</strong>
+              <span>Plain UTF-8 CSV format</span>
+            </button>
+          </div>
+        </div>
+        <button class="btn btn-ghost" id="btnSummaryModal" disabled title="View PS-wise & Status summary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Summary
+        </button>
+        <button class="btn btn-icon" id="btnThemeToggle" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
+          <svg id="themeIconSun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Empty / Onboarding Dropzone (shown when no data loaded) -->
+      <section class="empty-state" id="emptyState">
+        <div class="dropzone-card" id="dropzone">
+          <div class="dropzone-icon">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="M8 13h2l2 4 2-4h2"/>
+            </svg>
+          </div>
+          <h2>Import Your UI Cases Excel Sheet</h2>
+          <p class="dropzone-desc">
+            Drag &amp; drop any <strong>.xlsx</strong>, <strong>.xls</strong>, or <strong>.csv</strong> file here, or click to browse.
+            All existing columns are auto-detected and preserved for clean round-trip export.
+          </p>
+          <div class="dropzone-actions">
+            <button class="btn btn-primary btn-lg" id="btnEmptyImport">Choose Excel File</button>
+            <button class="btn btn-outline btn-lg" id="btnLoadDemo">Load Sample UI Cases</button>
+            <button class="btn btn-ghost btn-lg" id="btnDownloadTemplate">Download Blank Template (.xlsx)</button>
+          </div>
+          <div class="feature-pills">
+            <span>Auto-detects PS, Cr.No, Sections, IO, Status &amp; Remarks</span>
+            <span>Inline &amp; Drawer Editing</span>
+            <span>Bulk Status Update</span>
+            <span>Auto-saved in Browser</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Workspace (shown when data is loaded) -->
+      <section class="workspace hidden" id="workspace">
+        <!-- KPI Strip -->
+        <div class="kpi-grid" id="kpiGrid">
+          <div class="kpi-card kpi-total" data-kpi-filter="all">
+            <span class="kpi-label">Total Cases</span>
+            <strong class="kpi-value" id="kpiTotal">0</strong>
+            <span class="kpi-sub" id="kpiFilteredNote">All loaded rows</span>
+          </div>
+          <div class="kpi-card kpi-pending" data-kpi-filter="pending">
+            <span class="kpi-label">Pending / UI</span>
+            <strong class="kpi-value" id="kpiPending">0</strong>
+            <span class="kpi-sub">Under Investigation</span>
+          </div>
+          <div class="kpi-card kpi-disposed" data-kpi-filter="disposed">
+            <span class="kpi-label">CS / Disposed</span>
+            <strong class="kpi-value" id="kpiDisposed">0</strong>
+            <span class="kpi-sub">Charge Sheet / Final</span>
+          </div>
+          <div class="kpi-card kpi-overdue" data-kpi-filter="overdue">
+            <span class="kpi-label">Long Pending (&gt;6m)</span>
+            <strong class="kpi-value" id="kpiOverdue">0</strong>
+            <span class="kpi-sub">Based on Reg. Date</span>
+          </div>
+          <div class="kpi-card kpi-modified" data-kpi-filter="modified">
+            <span class="kpi-label">Updated in App</span>
+            <strong class="kpi-value" id="kpiModified">0</strong>
+            <span class="kpi-sub">Ready to export</span>
+          </div>
+        </div>
+
+        <!-- Toolbar & Filters -->
+        <div class="toolbar-card">
+          <div class="toolbar-row">
+            <div class="search-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="searchInput" placeholder="Search Cr.No, Police Station, Sections, IO, Accused, Remarks..." />
+            </div>
+
+            <div class="filter-group">
+              <select id="filterPS" class="filter-select" title="Filter by Police Station">
+                <option value="">All Police Stations</option>
+              </select>
+              <select id="filterStatus" class="filter-select" title="Filter by Case Status">
+                <option value="">All Statuses</option>
+              </select>
+              <select id="filterIO" class="filter-select" title="Filter by Investigating Officer">
+                <option value="">All IOs</option>
+              </select>
+              <select id="filterAge" class="filter-select" title="Filter by Pending Age">
+                <option value="">All Ages</option>
+                <option value="0-3m">0 - 3 Months</option>
+                <option value="3-6m">3 - 6 Months</option>
+                <option value="6-12m">6 - 12 Months</option>
+                <option value="12m+">&gt; 1 Year</option>
+              </select>
+              <label class="toggle-chip" title="Show only rows edited in this session">
+                <input type="checkbox" id="filterModifiedOnly" />
+                <span>Modified Only</span>
+              </label>
+              <button class="btn btn-ghost btn-sm" id="btnResetFilters">Reset</button>
+            </div>
+          </div>
+
+          <div class="toolbar-row toolbar-secondary">
+            <div class="toolbar-left-actions">
+              <button class="btn btn-outline btn-sm" id="btnAddCase">
+                + Add Case
+              </button>
+              <button class="btn btn-outline btn-sm" id="btnAddColumn">
+                + Add Column
+              </button>
+              <button class="btn btn-outline btn-sm" id="btnManageColumns">
+                Columns (<span id="visibleColCount">0</span>)
+              </button>
+              <button class="btn btn-outline btn-sm" id="btnUndo" disabled title="Undo last edit">
+                Undo
+              </button>
+            </div>
+
+            <div class="toolbar-right-actions">
+              <span class="save-indicator" id="saveIndicator">Auto-saved locally</span>
+              <button class="btn btn-ghost btn-sm text-danger" id="btnClearData" title="Clear stored dataset">Clear Data</button>
+            </div>
+          </div>
+
+          <!-- Bulk Action Bar (visible when rows selected) -->
+          <div class="bulk-bar hidden" id="bulkBar">
+            <div class="bulk-info">
+              <strong id="selectedCount">0</strong> cases selected
+            </div>
+            <div class="bulk-controls">
+              <select id="bulkFieldSelect" class="filter-select">
+                <option value="">Select field to update...</option>
+              </select>
+              <input type="text" id="bulkValueInput" class="bulk-input" placeholder="New value (or status)..." list="statusSuggestions" />
+              <button class="btn btn-primary btn-sm" id="btnApplyBulk">Apply to Selected</button>
+              <button class="btn btn-danger btn-sm" id="btnBulkDelete">Delete Selected</button>
+              <button class="btn btn-ghost btn-sm" id="btnClearSelection">Deselect</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="table-card">
+          <div class="table-scroll" id="tableScroll">
+            <table class="cases-table" id="casesTable">
+              <thead id="tableHead"></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <div class="pagination-info" id="paginationInfo">Showing 0 of 0 cases</div>
+            <div class="pagination-controls">
+              <label class="rows-per-page">
+                Rows:
+                <select id="pageSizeSelect">
+                  <option value="25">25</option>
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                  <option value="250">250</option>
+                  <option value="1000">1000</option>
+                </select>
+              </label>
+              <button class="btn btn-outline btn-sm" id="btnPrevPage">Prev</button>
+              <span class="page-label" id="pageLabel">Page 1 / 1</span>
+              <button class="btn btn-outline btn-sm" id="btnNextPage">Next</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Status Datalist for Quick Entry -->
+  <datalist id="statusSuggestions">
+    <option value="Under Investigation"></option>
+    <option value="Pending - FSL / RFSL Report"></option>
+    <option value="Pending - Arrest of Accused"></option>
+    <option value="Pending - PME / Medical Report"></option>
+    <option value="Pending - Prosecution Sanction"></option>
+    <option value="Pending - CDR / Technical"></option>
+    <option value="Charge Sheet Filed"></option>
+    <option value="Final Report / Referred"></option>
+    <option value="Transferred to Other PS / Unit"></option>
+  </datalist>
+
+  <!-- Case Update Slide-Over Drawer -->
+  <div class="drawer-backdrop hidden" id="drawerBackdrop">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-header">
+        <div>
+          <span class="drawer-eyebrow" id="drawerSubtitle">Case Record</span>
+          <h2 id="drawerTitle">Update Case</h2>
+        </div>
+        <div class="drawer-nav">
+          <button class="btn btn-outline btn-sm" id="btnDrawerPrev" title="Previous visible case">&larr; Prev</button>
+          <button class="btn btn-outline btn-sm" id="btnDrawerNext" title="Next visible case">Next &rarr;</button>
+          <button class="btn btn-icon" id="btnCloseDrawer" aria-label="Close drawer">&times;</button>
+        </div>
+      </div>
+
+      <div class="drawer-body" id="drawerBody">
+        <!-- Quick Status Pills -->
+        <div class="quick-status-box" id="quickStatusBox">
+          <label class="field-label">Quick Status Update</label>
+          <div class="status-pills" id="quickStatusPills"></div>
+        </div>
+        <form id="drawerForm" class="drawer-form"></form>
+      </div>
+
+      <div class="drawer-footer">
+        <button type="button" class="btn btn-ghost text-danger" id="btnDrawerRevert">Revert Row</button>
+        <div class="drawer-footer-right">
+          <button type="button" class="btn btn-outline" id="btnDrawerCancel">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btnDrawerSave">Save Changes</button>
+          <button type="button" class="btn btn-success" id="btnDrawerSaveNext">Save &amp; Next &rarr;</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Import Options Modal (Sheet Picker, Merge/Replace, Column Mapping Preview) -->
+  <div class="modal-backdrop hidden" id="importModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Configure Excel Import</h3>
+        <button class="btn btn-icon" id="btnCloseImportModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="field-label">File Name</label>
+          <div class="readonly-pill" id="importFileName">-</div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="field-label" for="importSheetSelect">Select Worksheet</label>
+            <select id="importSheetSelect" class="form-control"></select>
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="importModeSelect">Import Mode</label>
+            <select id="importModeSelect" class="form-control">
+              <option value="replace">Replace current dataset</option>
+              <option value="append">Append rows to current dataset</option>
+              <option value="merge">Smart Merge (update matching Cr.No + PS, add new)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="toggle-chip">
+            <input type="checkbox" id="importAddTrackingCols" checked />
+            <span>Ensure "Status", "Latest Remarks" &amp; "Last Updated" columns exist</span>
+          </label>
+        </div>
+        <div class="preview-box">
+          <div class="preview-header">
+            <strong id="importPreviewMeta">0 rows detected</strong>
+            <span>First 5 rows preview</span>
+          </div>
+          <div class="preview-table-wrap" id="importPreviewTable"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelImport">Cancel</button>
+        <button class="btn btn-primary" id="btnConfirmImport">Import Cases</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary / Analytics Modal -->
+  <div class="modal-backdrop hidden" id="summaryModalBackdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>UI Cases Summary Report</h3>
+        <button class="btn btn-icon" id="btnCloseSummaryModal">&times;</button>
+      </div>
+      <div class="modal-body" id="summaryModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCloseSummaryBtn">Close</button>
+        <button class="btn btn-success" id="btnExportSummaryExcel">Export Workbook with Summary</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Small Modal (Add Column / Manage Columns) -->
+  <div class="modal-backdrop hidden" id="utilityModalBackdrop">
+    <div class="modal modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="utilityModalTitle">Manage</h3>
+        <button class="btn btn-icon" id="btnCloseUtilityModal">&times;</button>
+      </div>
+      <div class="modal-body" id="utilityModalBody"></div>
+      <div class="modal-footer" id="utilityModalFooter"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- SheetJS bundled locally for offline + GitHub Pages reliability -->
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="db.js"></script>
+  <script src="excel.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
