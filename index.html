@@ -139,37 +139,18 @@
         <!-- Toolbar & Filters -->
         <div class="toolbar-card">
           <div class="toolbar-row">
-            <div class="search-box">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" id="searchInput" placeholder="Search FIR NO, Police Station, ACTS & SEC, Crime Head, Reason for UI, Remarks..." />
-            </div>
-
             <div class="filter-group">
-              <select id="filterPS" class="filter-select" title="Filter by Police Station">
+              <select id="filterPS" class="filter-select filter-select-ps" title="Filter by Police Station">
                 <option value="">All Police Stations</option>
               </select>
-              <select id="filterYear" class="filter-select" title="Filter by Year">
-                <option value="">All Years</option>
-              </select>
-              <select id="filterCrimeHead" class="filter-select" title="Filter by Crime Head">
-                <option value="">All Crime Heads</option>
-              </select>
-              <select id="filterStatus" class="filter-select" title="Filter by Reason for UI">
-                <option value="">All Reasons for UI</option>
-              </select>
-              <select id="filterAge" class="filter-select" title="Filter by Pending Age (FIR DT)">
-                <option value="">All Ages</option>
-                <option value="0-3m">0 - 3 Months</option>
-                <option value="3-6m">3 - 6 Months</option>
-                <option value="6-12m">6 - 12 Months</option>
-                <option value="12m+">&gt; 1 Year</option>
-              </select>
-              <label class="toggle-chip" title="Show only rows edited in this session">
-                <input type="checkbox" id="filterModifiedOnly" />
-                <span>Modified Only</span>
-              </label>
-              <button class="btn btn-ghost btn-sm" id="btnResetFilters">Reset</button>
             </div>
+
+            <div class="search-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="searchInput" placeholder="Search Crime No. (FIR NO)..." />
+            </div>
+
+            <button class="btn btn-ghost btn-sm" id="btnResetFilters">Reset</button>
           </div>
 
           <div class="toolbar-row toolbar-secondary">

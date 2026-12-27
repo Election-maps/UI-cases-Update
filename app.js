@@ -26,11 +26,9 @@
     filters: {
       search: "",
       ps: "",
+      status: "",
       year: "",
       crimeHead: "",
-      status: "",
-      age: "",
-      modifiedOnly: false,
       kpiMode: "all"
     },
     sort: { column: "", dir: null },
@@ -69,11 +67,6 @@
     kpiFilteredNote: document.getElementById("kpiFilteredNote"),
     searchInput: document.getElementById("searchInput"),
     filterPS: document.getElementById("filterPS"),
-    filterYear: document.getElementById("filterYear"),
-    filterCrimeHead: document.getElementById("filterCrimeHead"),
-    filterStatus: document.getElementById("filterStatus"),
-    filterAge: document.getElementById("filterAge"),
-    filterModifiedOnly: document.getElementById("filterModifiedOnly"),
     btnResetFilters: document.getElementById("btnResetFilters"),
     btnAddCase: document.getElementById("btnAddCase"),
     btnAddColumn: document.getElementById("btnAddColumn"),
@@ -310,21 +303,14 @@
     state.filters = {
       search: "",
       ps: "",
+      status: "",
       year: "",
       crimeHead: "",
-      status: "",
-      age: "",
-      modifiedOnly: false,
       kpiMode: "all"
     };
     state.sort = { column: "", dir: null };
     el.searchInput.value = "";
     el.filterPS.value = "";
-    el.filterYear.value = "";
-    el.filterCrimeHead.value = "";
-    el.filterStatus.value = "";
-    el.filterAge.value = "";
-    el.filterModifiedOnly.checked = false;
   }
 
   function getFilteredRows() {
@@ -334,7 +320,6 @@
     let result = state.rows.filter((row) => {
       const d = row.data;
 
-      if (state.filters.modifiedOnly && !row.modified) return false;
       if (state.filters.kpiMode === "modified" && !row.modified) return false;
 
       if (state.filters.kpiMode === "pending") {
@@ -351,28 +336,23 @@
       }
 
       if (state.filters.ps && fm.ps && d[fm.ps] !== state.filters.ps) return false;
+      if (state.filters.status && fm.status && d[fm.status] !== state.filters.status) return false;
       if (state.filters.year && fm.year && d[fm.year] !== state.filters.year) return false;
       if (state.filters.crimeHead && fm.crimeHead && d[fm.crimeHead] !== state.filters.crimeHead) return false;
-      if (state.filters.status && fm.status && d[fm.status] !== state.filters.status) return false;
-
-      if (state.filters.age && fm.date) {
-        const m = ExcelEngine.getAgeMonths(d[fm.date]);
-        if (m === null) return false;
-        if (state.filters.age === "0-3m" && m > 3) return false;
-        if (state.filters.age === "3-6m" && (m <= 3 || m > 6)) return false;
-        if (state.filters.age === "6-12m" && (m <= 6 || m > 12)) return false;
-        if (state.filters.age === "12m+" && m <= 12) return false;
-      }
 
       if (q) {
-        let matched = false;
-        for (const col of state.columns) {
-          if (String(d[col] || "").toLowerCase().includes(q)) {
-            matched = true;
-            break;
+        if (fm.crNo) {
+          if (!String(d[fm.crNo] || "").toLowerCase().includes(q)) return false;
+        } else {
+          let matched = false;
+          for (const col of state.columns) {
+            if (String(d[col] || "").toLowerCase().includes(q)) {
+              matched = true;
+              break;
+            }
           }
+          if (!matched) return false;
         }
-        if (!matched) return false;
       }
 
       return true;
@@ -446,10 +426,6 @@
     };
 
     fillSelect(el.filterPS, fm.ps, "All Police Stations", state.filters.ps);
-    fillSelect(el.filterYear, fm.year, "All Years", state.filters.year);
-    fillSelect(el.filterCrimeHead, fm.crimeHead, "All Crime Heads", state.filters.crimeHead);
-    fillSelect(el.filterStatus, fm.status, "All Reasons for UI", state.filters.status);
-    el.filterAge.disabled = !fm.date;
 
     // Populate bulk field select
     const prevBulk = el.bulkFieldSelect.value;
@@ -1131,7 +1107,6 @@
       buildPanel("Reason for UI Breakdown (click to filter)", countBy(fm.status), (val) => {
         if (val !== "(Blank)" && fm.status) {
           state.filters.status = val;
-          el.filterStatus.value = val;
           state.page = 1;
           el.summaryModalBackdrop.classList.add("hidden");
           renderAll();
@@ -1156,7 +1131,6 @@
         buildPanel("Year Breakdown (click to filter)", countBy(fm.year), (val) => {
           if (val !== "(Blank)") {
             state.filters.year = val;
-            el.filterYear.value = val;
             state.page = 1;
             el.summaryModalBackdrop.classList.add("hidden");
             renderAll();
@@ -1170,7 +1144,6 @@
         buildPanel("Crime Head Breakdown (click to filter)", countBy(fm.crimeHead), (val) => {
           if (val !== "(Blank)") {
             state.filters.crimeHead = val;
-            el.filterCrimeHead.value = val;
             state.page = 1;
             el.summaryModalBackdrop.classList.add("hidden");
             renderAll();
@@ -1363,31 +1336,6 @@
     });
     el.filterPS.addEventListener("change", () => {
       state.filters.ps = el.filterPS.value;
-      state.page = 1;
-      renderTable(getFilteredRows());
-    });
-    el.filterYear.addEventListener("change", () => {
-      state.filters.year = el.filterYear.value;
-      state.page = 1;
-      renderTable(getFilteredRows());
-    });
-    el.filterCrimeHead.addEventListener("change", () => {
-      state.filters.crimeHead = el.filterCrimeHead.value;
-      state.page = 1;
-      renderTable(getFilteredRows());
-    });
-    el.filterStatus.addEventListener("change", () => {
-      state.filters.status = el.filterStatus.value;
-      state.page = 1;
-      renderTable(getFilteredRows());
-    });
-    el.filterAge.addEventListener("change", () => {
-      state.filters.age = el.filterAge.value;
-      state.page = 1;
-      renderTable(getFilteredRows());
-    });
-    el.filterModifiedOnly.addEventListener("change", () => {
-      state.filters.modifiedOnly = el.filterModifiedOnly.checked;
       state.page = 1;
       renderTable(getFilteredRows());
     });

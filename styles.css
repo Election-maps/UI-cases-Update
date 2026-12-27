@@ -478,6 +478,11 @@ html, body {
   max-width: 185px;
 }
 
+.filter-select-ps {
+  min-width: 220px;
+  max-width: 300px;
+}
+
 .toggle-chip {
   display: inline-flex;
   align-items: center;
