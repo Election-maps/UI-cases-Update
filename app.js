@@ -73,8 +73,6 @@
     btnManageColumns: document.getElementById("btnManageColumns"),
     visibleColCount: document.getElementById("visibleColCount"),
     btnUndo: document.getElementById("btnUndo"),
-    saveIndicator: document.getElementById("saveIndicator"),
-    btnClearData: document.getElementById("btnClearData"),
     bulkBar: document.getElementById("bulkBar"),
     selectedCount: document.getElementById("selectedCount"),
     bulkFieldSelect: document.getElementById("bulkFieldSelect"),
@@ -187,7 +185,6 @@
 
   let saveTimer = null;
   function scheduleSave() {
-    el.saveIndicator.textContent = "Saving...";
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       const payload = {
@@ -197,8 +194,7 @@
         hiddenColumns: [...state.hiddenColumns],
         rows: state.rows
       };
-      const ok = await CasesDB.save(payload);
-      el.saveIndicator.textContent = ok ? "Auto-saved locally" : "Storage full (export .xlsx!)";
+      await CasesDB.save(payload);
     }, 180);
   }
 
@@ -1367,20 +1363,6 @@
     el.btnAddColumn.addEventListener("click", openAddColumnModal);
     el.btnManageColumns.addEventListener("click", openManageColumnsModal);
     el.btnUndo.addEventListener("click", undoLastAction);
-    el.btnClearData.addEventListener("click", async () => {
-      if (!confirm("Clear the current dataset from browser storage? Export your Excel file first if needed.")) return;
-      await CasesDB.clear();
-      state.fileName = "";
-      state.sheetName = "";
-      state.columns = [];
-      state.hiddenColumns.clear();
-      state.rows = [];
-      state.selectedIds.clear();
-      state.undoStack = [];
-      el.btnUndo.disabled = true;
-      renderAll();
-      showToast("Cleared workspace data");
-    });
 
     // Bulk actions
     el.btnApplyBulk.addEventListener("click", applyBulkUpdate);
