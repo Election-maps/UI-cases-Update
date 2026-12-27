@@ -3,14 +3,17 @@
 
   const QUICK_STATUSES = [
     "Under Investigation",
-    "Pending - FSL / RFSL Report",
-    "Pending - Arrest of Accused",
-    "Pending - PME / Medical Report",
-    "Pending - Prosecution Sanction",
-    "Pending - CDR / Technical",
-    "Charge Sheet Filed",
-    "Final Report / Referred",
-    "Transferred to Other PS / Unit"
+    "FSL",
+    "RFSL",
+    "REL",
+    "Legal Opinion",
+    "Pending Documents",
+    "Other Department",
+    "Pending Arrest",
+    "Charged",
+    "Police Disposal",
+    "Referred",
+    "Transferred"
   ];
 
   const state = {
@@ -23,8 +26,9 @@
     filters: {
       search: "",
       ps: "",
+      year: "",
+      crimeHead: "",
       status: "",
-      io: "",
       age: "",
       modifiedOnly: false,
       kpiMode: "all"
@@ -65,8 +69,9 @@
     kpiFilteredNote: document.getElementById("kpiFilteredNote"),
     searchInput: document.getElementById("searchInput"),
     filterPS: document.getElementById("filterPS"),
+    filterYear: document.getElementById("filterYear"),
+    filterCrimeHead: document.getElementById("filterCrimeHead"),
     filterStatus: document.getElementById("filterStatus"),
-    filterIO: document.getElementById("filterIO"),
     filterAge: document.getElementById("filterAge"),
     filterModifiedOnly: document.getElementById("filterModifiedOnly"),
     btnResetFilters: document.getElementById("btnResetFilters"),
@@ -111,7 +116,6 @@
     importFileName: document.getElementById("importFileName"),
     importSheetSelect: document.getElementById("importSheetSelect"),
     importModeSelect: document.getElementById("importModeSelect"),
-    importAddTrackingCols: document.getElementById("importAddTrackingCols"),
     importPreviewMeta: document.getElementById("importPreviewMeta"),
     importPreviewTable: document.getElementById("importPreviewTable"),
     btnCancelImport: document.getElementById("btnCancelImport"),
@@ -211,16 +215,10 @@
     if (toastMsg) showToast(toastMsg, "success");
   }
 
-  function loadDataset({ fileName, sheetName, columns, rows, ensureTracking = false, mode = "replace" }) {
+  function loadDataset({ fileName, sheetName, columns, rows, mode = "replace" }) {
     pushUndo();
 
-    let finalCols = [...columns];
-    if (ensureTracking) {
-      const fm = ExcelEngine.detectFieldMap(finalCols);
-      if (!fm.status) finalCols.push("Status");
-      if (!fm.remarks) finalCols.push("Latest Remarks");
-      if (!fm.updatedAt) finalCols.push("Last Updated");
-    }
+    const finalCols = [...columns];
 
     if (mode === "replace" || state.rows.length === 0) {
       state.fileName = fileName;
@@ -312,8 +310,9 @@
     state.filters = {
       search: "",
       ps: "",
+      year: "",
+      crimeHead: "",
       status: "",
-      io: "",
       age: "",
       modifiedOnly: false,
       kpiMode: "all"
@@ -321,8 +320,9 @@
     state.sort = { column: "", dir: null };
     el.searchInput.value = "";
     el.filterPS.value = "";
+    el.filterYear.value = "";
+    el.filterCrimeHead.value = "";
     el.filterStatus.value = "";
-    el.filterIO.value = "";
     el.filterAge.value = "";
     el.filterModifiedOnly.checked = false;
   }
@@ -351,8 +351,9 @@
       }
 
       if (state.filters.ps && fm.ps && d[fm.ps] !== state.filters.ps) return false;
+      if (state.filters.year && fm.year && d[fm.year] !== state.filters.year) return false;
+      if (state.filters.crimeHead && fm.crimeHead && d[fm.crimeHead] !== state.filters.crimeHead) return false;
       if (state.filters.status && fm.status && d[fm.status] !== state.filters.status) return false;
-      if (state.filters.io && fm.io && d[fm.io] !== state.filters.io) return false;
 
       if (state.filters.age && fm.date) {
         const m = ExcelEngine.getAgeMonths(d[fm.date]);
@@ -445,8 +446,9 @@
     };
 
     fillSelect(el.filterPS, fm.ps, "All Police Stations", state.filters.ps);
-    fillSelect(el.filterStatus, fm.status, "All Statuses", state.filters.status);
-    fillSelect(el.filterIO, fm.io, "All IOs", state.filters.io);
+    fillSelect(el.filterYear, fm.year, "All Years", state.filters.year);
+    fillSelect(el.filterCrimeHead, fm.crimeHead, "All Crime Heads", state.filters.crimeHead);
+    fillSelect(el.filterStatus, fm.status, "All Reasons for UI", state.filters.status);
     el.filterAge.disabled = !fm.date;
 
     // Populate bulk field select
@@ -797,7 +799,7 @@
     if (!row) return;
 
     const fm = state.fieldMap;
-    const cr = fm.crNo && row.data[fm.crNo] ? `Cr.No ${row.data[fm.crNo]}` : "Case Details";
+    const cr = fm.crNo && row.data[fm.crNo] ? `FIR NO ${row.data[fm.crNo]}` : "Case Details";
     const ps = fm.ps && row.data[fm.ps] ? row.data[fm.ps] : state.sheetName;
     el.drawerTitle.textContent = cr;
     el.drawerSubtitle.textContent = ps;
@@ -1006,7 +1008,6 @@
       sheetName,
       columns: parsed.columns,
       rows: parsed.rows,
-      ensureTracking: el.importAddTrackingCols.checked,
       mode: el.importModeSelect.value
     });
     closeImportModal();
@@ -1041,6 +1042,7 @@
 
     let rowsToExport = state.rows;
     let suffix = "updated";
+    let includeSummary = false;
     if (mode === "filtered") {
       rowsToExport = getFilteredRows();
       suffix = "filtered";
@@ -1051,6 +1053,9 @@
         showToast("No modified rows to export yet", "error");
         return;
       }
+    } else if (mode === "all_summary") {
+      includeSummary = true;
+      suffix = "with_summary";
     }
 
     ExcelEngine.exportToExcel({
@@ -1059,7 +1064,7 @@
       columns: state.columns,
       rows: rowsToExport,
       fieldMap: state.fieldMap,
-      includeSummary: true
+      includeSummary
     });
     showToast(`Exported ${rowsToExport.length} cases to Excel (.xlsx)`, "success");
   }
@@ -1114,7 +1119,7 @@
     };
 
     grid.appendChild(
-      buildPanel("Status Breakdown (click to filter)", countBy(fm.status), (val) => {
+      buildPanel("Reason for UI Breakdown (click to filter)", countBy(fm.status), (val) => {
         if (val !== "(Blank)" && fm.status) {
           state.filters.status = val;
           el.filterStatus.value = val;
@@ -1137,12 +1142,26 @@
       })
     );
 
-    if (fm.io) {
+    if (fm.year) {
       grid.appendChild(
-        buildPanel("Investigating Officer Breakdown", countBy(fm.io), (val) => {
+        buildPanel("Year Breakdown (click to filter)", countBy(fm.year), (val) => {
           if (val !== "(Blank)") {
-            state.filters.io = val;
-            el.filterIO.value = val;
+            state.filters.year = val;
+            el.filterYear.value = val;
+            state.page = 1;
+            el.summaryModalBackdrop.classList.add("hidden");
+            renderAll();
+          }
+        })
+      );
+    }
+
+    if (fm.crimeHead) {
+      grid.appendChild(
+        buildPanel("Crime Head Breakdown (click to filter)", countBy(fm.crimeHead), (val) => {
+          if (val !== "(Blank)") {
+            state.filters.crimeHead = val;
+            el.filterCrimeHead.value = val;
             state.page = 1;
             el.summaryModalBackdrop.classList.add("hidden");
             renderAll();
@@ -1292,7 +1311,6 @@
         sheetName: demo.sheetName,
         columns: demo.columns,
         rows: demo.rows,
-        ensureTracking: false,
         mode: "replace"
       });
       showToast("Loaded sample UI Cases dataset", "success");
@@ -1339,13 +1357,18 @@
       state.page = 1;
       renderTable(getFilteredRows());
     });
-    el.filterStatus.addEventListener("change", () => {
-      state.filters.status = el.filterStatus.value;
+    el.filterYear.addEventListener("change", () => {
+      state.filters.year = el.filterYear.value;
       state.page = 1;
       renderTable(getFilteredRows());
     });
-    el.filterIO.addEventListener("change", () => {
-      state.filters.io = el.filterIO.value;
+    el.filterCrimeHead.addEventListener("change", () => {
+      state.filters.crimeHead = el.filterCrimeHead.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterStatus.addEventListener("change", () => {
+      state.filters.status = el.filterStatus.value;
       state.page = 1;
       renderTable(getFilteredRows());
     });
@@ -1432,7 +1455,7 @@
     el.btnSummaryModal.addEventListener("click", openSummaryModal);
     el.btnCloseSummaryModal.addEventListener("click", () => el.summaryModalBackdrop.classList.add("hidden"));
     el.btnCloseSummaryBtn.addEventListener("click", () => el.summaryModalBackdrop.classList.add("hidden"));
-    el.btnExportSummaryExcel.addEventListener("click", () => handleExport("all"));
+    el.btnExportSummaryExcel.addEventListener("click", () => handleExport("all_summary"));
 
     // Utility Modal
     el.btnCloseUtilityModal.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));

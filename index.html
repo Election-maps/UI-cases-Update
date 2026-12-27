@@ -42,15 +42,19 @@
           <div class="dropdown-menu hidden" id="exportDropdown">
             <button class="dropdown-item" data-export="all">
               <strong>Export All Cases (.xlsx)</strong>
-              <span>Includes all rows + Summary sheet</span>
+              <span>Exact columns only (all rows)</span>
             </button>
             <button class="dropdown-item" data-export="filtered">
               <strong>Export Filtered View (.xlsx)</strong>
-              <span>Only currently visible/filtered cases</span>
+              <span>Exact columns only (filtered rows)</span>
             </button>
             <button class="dropdown-item" data-export="modified">
               <strong>Export Updated Cases Only (.xlsx)</strong>
               <span>Only rows modified in this workspace</span>
+            </button>
+            <button class="dropdown-item" data-export="all_summary">
+              <strong>Export with Summary Sheet (.xlsx)</strong>
+              <span>All rows + PS/Reason breakdown sheet</span>
             </button>
             <div class="dropdown-divider"></div>
             <button class="dropdown-item" data-export="csv">
@@ -93,9 +97,9 @@
             <button class="btn btn-ghost btn-lg" id="btnDownloadTemplate">Download Blank Template (.xlsx)</button>
           </div>
           <div class="feature-pills">
-            <span>Auto-detects PS, Cr.No, Sections, IO, Status &amp; Remarks</span>
+            <span>Exact Excel Columns Only (No Extra Columns)</span>
             <span>Inline &amp; Drawer Editing</span>
-            <span>Bulk Status Update</span>
+            <span>Bulk Reason / Remarks Update</span>
             <span>Auto-saved in Browser</span>
           </div>
         </div>
@@ -116,14 +120,14 @@
             <span class="kpi-sub">Under Investigation</span>
           </div>
           <div class="kpi-card kpi-disposed" data-kpi-filter="disposed">
-            <span class="kpi-label">CS / Disposed</span>
+            <span class="kpi-label">Charged / Disposed</span>
             <strong class="kpi-value" id="kpiDisposed">0</strong>
-            <span class="kpi-sub">Charge Sheet / Final</span>
+            <span class="kpi-sub">Charge / Police Disposal</span>
           </div>
           <div class="kpi-card kpi-overdue" data-kpi-filter="overdue">
             <span class="kpi-label">Long Pending (&gt;6m)</span>
             <strong class="kpi-value" id="kpiOverdue">0</strong>
-            <span class="kpi-sub">Based on Reg. Date</span>
+            <span class="kpi-sub">Based on FIR DT</span>
           </div>
           <div class="kpi-card kpi-modified" data-kpi-filter="modified">
             <span class="kpi-label">Updated in App</span>
@@ -137,20 +141,23 @@
           <div class="toolbar-row">
             <div class="search-box">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" id="searchInput" placeholder="Search Cr.No, Police Station, Sections, IO, Accused, Remarks..." />
+              <input type="search" id="searchInput" placeholder="Search FIR NO, Police Station, ACTS & SEC, Crime Head, Reason for UI, Remarks..." />
             </div>
 
             <div class="filter-group">
               <select id="filterPS" class="filter-select" title="Filter by Police Station">
                 <option value="">All Police Stations</option>
               </select>
-              <select id="filterStatus" class="filter-select" title="Filter by Case Status">
-                <option value="">All Statuses</option>
+              <select id="filterYear" class="filter-select" title="Filter by Year">
+                <option value="">All Years</option>
               </select>
-              <select id="filterIO" class="filter-select" title="Filter by Investigating Officer">
-                <option value="">All IOs</option>
+              <select id="filterCrimeHead" class="filter-select" title="Filter by Crime Head">
+                <option value="">All Crime Heads</option>
               </select>
-              <select id="filterAge" class="filter-select" title="Filter by Pending Age">
+              <select id="filterStatus" class="filter-select" title="Filter by Reason for UI">
+                <option value="">All Reasons for UI</option>
+              </select>
+              <select id="filterAge" class="filter-select" title="Filter by Pending Age (FIR DT)">
                 <option value="">All Ages</option>
                 <option value="0-3m">0 - 3 Months</option>
                 <option value="3-6m">3 - 6 Months</option>
@@ -238,14 +245,17 @@
   <!-- Status Datalist for Quick Entry -->
   <datalist id="statusSuggestions">
     <option value="Under Investigation"></option>
-    <option value="Pending - FSL / RFSL Report"></option>
-    <option value="Pending - Arrest of Accused"></option>
-    <option value="Pending - PME / Medical Report"></option>
-    <option value="Pending - Prosecution Sanction"></option>
-    <option value="Pending - CDR / Technical"></option>
-    <option value="Charge Sheet Filed"></option>
-    <option value="Final Report / Referred"></option>
-    <option value="Transferred to Other PS / Unit"></option>
+    <option value="FSL"></option>
+    <option value="RFSL"></option>
+    <option value="REL"></option>
+    <option value="Legal Opinion"></option>
+    <option value="Pending Documents"></option>
+    <option value="Other Department"></option>
+    <option value="Pending Arrest"></option>
+    <option value="Charged"></option>
+    <option value="Police Disposal"></option>
+    <option value="Referred"></option>
+    <option value="Transferred"></option>
   </datalist>
 
   <!-- Case Update Slide-Over Drawer -->
@@ -266,7 +276,7 @@
       <div class="drawer-body" id="drawerBody">
         <!-- Quick Status Pills -->
         <div class="quick-status-box" id="quickStatusBox">
-          <label class="field-label">Quick Status Update</label>
+          <label class="field-label">Quick Reason for UI Update</label>
           <div class="status-pills" id="quickStatusPills"></div>
         </div>
         <form id="drawerForm" class="drawer-form"></form>
@@ -305,15 +315,9 @@
             <select id="importModeSelect" class="form-control">
               <option value="replace">Replace current dataset</option>
               <option value="append">Append rows to current dataset</option>
-              <option value="merge">Smart Merge (update matching Cr.No + PS, add new)</option>
+              <option value="merge">Smart Merge (update matching FIR NO + PS, add new)</option>
             </select>
           </div>
-        </div>
-        <div class="form-group">
-          <label class="toggle-chip">
-            <input type="checkbox" id="importAddTrackingCols" checked />
-            <span>Ensure "Status", "Latest Remarks" &amp; "Last Updated" columns exist</span>
-          </label>
         </div>
         <div class="preview-box">
           <div class="preview-header">

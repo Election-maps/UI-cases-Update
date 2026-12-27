@@ -3,22 +3,23 @@
  */
 const ExcelEngine = (() => {
   const STANDARD_COLUMNS = [
-    "Sl.No",
-    "Sub-Division",
+    "S.No",
     "Police Station",
-    "Cr.No",
-    "Reg. Date",
-    "Sections of Law",
-    "Complainant / Accused",
-    "IO Name & Rank",
-    "Status",
-    "Pending Reason",
-    "Target Date",
-    "Latest Remarks",
-    "Last Updated"
+    "FIR NO",
+    "ACTS & SEC",
+    "FIR DT",
+    "Year",
+    "Crime Head",
+    "Act Type",
+    "Gravity Type",
+    "Old Reason for UI",
+    "Reason for UI",
+    "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)",
+    "Any Remarks (PR No. CC No, Refered C. No)",
+    "Merge PS Names"
   ];
 
-  const HEADER_HINT_REGEX = /\b(sl|s\.?no|ps|police\s*station|station|sub.?div|circle|cr\.?\s*no|crime|fir|date|section|ipc|bns|io|officer|status|stage|pending|reason|remark|accused|complainant)\b/i;
+  const HEADER_HINT_REGEX = /\b(s\.?no|sl|ps|police\s*station|station|fir|cr\.?\s*no|crime|acts|sec|dt|date|year|head|act|gravity|reason|disposal|fsl|rfsl|rel|remark|merge)\b/i;
 
   function pad2(n) {
     return String(n).padStart(2, "0");
@@ -146,7 +147,7 @@ const ExcelEngine = (() => {
     const columns = [];
     const seen = new Map();
     for (let c = 0; c <= lastColIdx; c++) {
-      let name = normalizeCell(rawHeaders[c]) || `Column_${c + 1}`;
+      let name = normalizeCell(rawHeaders[c]).replace(/\s+/g, " ") || `Column_${c + 1}`;
       if (seen.has(name)) {
         const count = seen.get(name) + 1;
         seen.set(name, count);
@@ -188,14 +189,18 @@ const ExcelEngine = (() => {
     };
 
     return {
-      ps: find([/^police\s*station$/i, /^ps$/i, /station/i, /unit/i]),
-      crNo: find([/^cr\.?\s*no$/i, /crime\s*no/i, /fir\s*no/i, /^cr$/i, /case\s*no/i]),
-      date: find([/reg.*date/i, /fir.*date/i, /date.*reg/i, /reported/i, /date/i]),
-      sections: find([/section/i, /ipc|bns/i, /law/i, /offence|offense/i, /head/i]),
-      io: find([/^io\b/i, /investigating/i, /officer/i, /incharge/i]),
-      status: find([/^status$/i, /stage/i, /case\s*status/i, /disposal/i, /progress/i]),
-      pendingReason: find([/pending\s*reason/i, /reason/i, /action\s*to\s*be/i]),
-      remarks: find([/latest\s*remark/i, /remark/i, /action\s*taken/i, /note/i, /update/i]),
+      ps: find([/^police\s*station$/i, /^merge\s*ps/i, /^ps$/i, /station/i, /unit/i]),
+      crNo: find([/^fir\s*no$/i, /^cr\.?\s*no$/i, /crime\s*no/i, /fir\s*num/i, /^cr$/i]),
+      date: find([/^fir\s*dt$/i, /fir.*date/i, /reg.*date/i, /^date$/i]),
+      year: find([/^year$/i]),
+      crimeHead: find([/crime\s*head/i]),
+      actType: find([/act\s*type/i]),
+      gravity: find([/gravity/i]),
+      sections: find([/acts\s*&\s*sec/i, /section/i, /ipc|bns/i, /law/i]),
+      oldReason: find([/old\s*reason/i]),
+      status: find([/^reason\s*for\s*ui$/i, /^status$/i, /stage/i, /case\s*status/i]),
+      disposalDate: find([/date\s*of\s*charge/i, /disposal/i]),
+      remarks: find([/any\s*remarks/i, /remark/i, /note/i]),
       updatedAt: find([/last\s*updated/i, /updated\s*at/i, /updated\s*on/i])
     };
   }
@@ -203,10 +208,10 @@ const ExcelEngine = (() => {
   function classifyStatus(statusText) {
     const s = String(statusText || "").trim().toLowerCase();
     if (!s) return "pending";
-    if (/(charge\s*sheet|\bcs\b|final\s*report|referred|disposed|closed|convicted|acquitted|compounded|transferred|\bfr\b|\bui\s*completed\b)/i.test(s)) {
+    if (/(charged|charge\s*sheet|\bcs\b|police\s*disposal|final\s*report|referred|refered|disposed|closed|convicted|acquitted|compounded|transferred|\bfr\b|\bui\s*completed\b)/i.test(s)) {
       return "disposed";
     }
-    if (/(pending|under\s*inv|\bui\b|awaiting|fsl|rfsl|arrest|sanction|investigation|pme|cdr|trace)/i.test(s)) {
+    if (/(pending|under\s*inv|\bui\b|awaiting|fsl|rfsl|\brel\b|legal\s*opinion|other\s*dep|arrest|sanction|investigation|pme|cdr|trace|documet|document)/i.test(s)) {
       return "pending";
     }
     return "neutral";
@@ -306,22 +311,23 @@ const ExcelEngine = (() => {
   function downloadBlankTemplate() {
     const wb = XLSX.utils.book_new();
     const sampleRow = {
-      "Sl.No": "1",
-      "Sub-Division": "Srikakulam",
+      "S.No": "1",
       "Police Station": "Srikakulam I Town PS",
-      "Cr.No": "142/2025",
-      "Reg. Date": "14-04-2025",
-      "Sections of Law": "U/s 303(2) BNS",
-      "Complainant / Accused": "Ramesh Kumar / Unknown",
-      "IO Name & Rank": "SI K. Srinivas Rao",
-      "Status": "Under Investigation",
-      "Pending Reason": "Awaiting CCTV & CDR analysis",
-      "Target Date": "15-01-2027",
-      "Latest Remarks": "CDR requisition sent to technical cell",
-      "Last Updated": ""
+      "FIR NO": "142/2025",
+      "ACTS & SEC": "U/s 303(2) BNS",
+      "FIR DT": "14-04-2025",
+      "Year": "2025",
+      "Crime Head": "Theft",
+      "Act Type": "BNS",
+      "Gravity Type": "Non-Grave",
+      "Old Reason for UI": "Under Investigation",
+      "Reason for UI": "FSL",
+      "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "15-01-2027",
+      "Any Remarks (PR No. CC No, Refered C. No)": "FSL report awaited",
+      "Merge PS Names": "Srikakulam I Town"
     };
     const ws = XLSX.utils.json_to_sheet([sampleRow], { header: STANDARD_COLUMNS });
-    ws["!cols"] = STANDARD_COLUMNS.map((c) => ({ wch: Math.max(c.length + 5, 16) }));
+    ws["!cols"] = STANDARD_COLUMNS.map((c) => ({ wch: Math.min(Math.max(c.length + 3, 14), 42) }));
     XLSX.utils.book_append_sheet(wb, ws, "UI Cases");
     XLSX.writeFile(wb, "UI_Cases_Template.xlsx");
   }
@@ -330,46 +336,100 @@ const ExcelEngine = (() => {
     const columns = [...STANDARD_COLUMNS];
     const sampleData = [
       {
-        "Sl.No": "1", "Sub-Division": "Srikakulam", "Police Station": "Srikakulam I Town PS",
-        "Cr.No": "118/2025", "Reg. Date": "12-03-2025", "Sections of Law": "U/s 303(2) BNS",
-        "Complainant / Accused": "P. Venkata Rao / A1-Suresh", "IO Name & Rank": "SI M. Ravi Kumar",
-        "Status": "Pending - FSL / RFSL Report", "Pending Reason": "RFSL Fingerprint report awaited",
-        "Target Date": "20-01-2027", "Latest Remarks": "Reminder sent to RFSL Visakhapatnam", "Last Updated": ""
+        "S.No": "1",
+        "Police Station": "Srikakulam I Town PS",
+        "FIR NO": "118/2025",
+        "ACTS & SEC": "U/s 303(2) BNS",
+        "FIR DT": "12-03-2025",
+        "Year": "2025",
+        "Crime Head": "Ordinary Theft",
+        "Act Type": "BNS",
+        "Gravity Type": "Non-Grave",
+        "Old Reason for UI": "Under Investigation",
+        "Reason for UI": "RFSL",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "20-01-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "RFSL Fingerprint report awaited",
+        "Merge PS Names": "Srikakulam I Town"
       },
       {
-        "Sl.No": "2", "Sub-Division": "Srikakulam", "Police Station": "Srikakulam II Town PS",
-        "Cr.No": "85/2025", "Reg. Date": "04-02-2025", "Sections of Law": "U/s 118(1), 351(2) BNS",
-        "Complainant / Accused": "K. Lakshmi / A1-Nagesh", "IO Name & Rank": "SI T. Prasad",
-        "Status": "Pending - PME / Medical Report", "Pending Reason": "Wound certificate pending from RIMS",
-        "Target Date": "10-01-2027", "Latest Remarks": "Hospital memo issued", "Last Updated": ""
+        "S.No": "2",
+        "Police Station": "Srikakulam II Town PS",
+        "FIR NO": "85/2025",
+        "ACTS & SEC": "U/s 118(1), 351(2) BNS",
+        "FIR DT": "04-02-2025",
+        "Year": "2025",
+        "Crime Head": "Hurt",
+        "Act Type": "BNS",
+        "Gravity Type": "Non-Grave",
+        "Old Reason for UI": "Pending Medical",
+        "Reason for UI": "Pending Documents",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "10-01-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "Wound certificate pending from RIMS",
+        "Merge PS Names": "Srikakulam II Town"
       },
       {
-        "Sl.No": "3", "Sub-Division": "Tekkali", "Police Station": "Tekkali PS",
-        "Cr.No": "204/2025", "Reg. Date": "19-07-2025", "Sections of Law": "U/s 318(4) BNS",
-        "Complainant / Accused": "B. Satyanarayana / A1-Kiran", "IO Name & Rank": "CI G. Appala Naidu",
-        "Status": "Pending - Arrest of Accused", "Pending Reason": "A1 absconding, NBW/lookout active",
-        "Target Date": "30-01-2027", "Latest Remarks": "Special team sent to Visakhapatnam", "Last Updated": ""
+        "S.No": "3",
+        "Police Station": "Tekkali PS",
+        "FIR NO": "204/2025",
+        "ACTS & SEC": "U/s 318(4) BNS",
+        "FIR DT": "19-07-2025",
+        "Year": "2025",
+        "Crime Head": "Cheating",
+        "Act Type": "BNS",
+        "Gravity Type": "Grave",
+        "Old Reason for UI": "Pending Arrest",
+        "Reason for UI": "Pending Arrest",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "30-01-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "A1 absconding, special team sent",
+        "Merge PS Names": "Tekkali"
       },
       {
-        "Sl.No": "4", "Sub-Division": "Palakonda", "Police Station": "Palakonda PS",
-        "Cr.No": "64/2026", "Reg. Date": "18-08-2026", "Sections of Law": "U/s 281, 125(a) BNS",
-        "Complainant / Accused": "S. Narayana / Driver Unknown", "IO Name & Rank": "ASI V. Ramana",
-        "Status": "Under Investigation", "Pending Reason": "MVI inspection report awaited",
-        "Target Date": "12-01-2027", "Latest Remarks": "Scene observation & panchanama completed", "Last Updated": ""
+        "S.No": "4",
+        "Police Station": "Palakonda PS",
+        "FIR NO": "64/2026",
+        "ACTS & SEC": "U/s 281, 125(a) BNS",
+        "FIR DT": "18-08-2026",
+        "Year": "2026",
+        "Crime Head": "Road Accident",
+        "Act Type": "BNS",
+        "Gravity Type": "Non-Grave",
+        "Old Reason for UI": "Under Investigation",
+        "Reason for UI": "Other Department",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "12-10-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "MVI inspection report awaited",
+        "Merge PS Names": "Palakonda"
       },
       {
-        "Sl.No": "5", "Sub-Division": "Kasibugga", "Police Station": "Palasa Kasibugga PS",
-        "Cr.No": "91/2026", "Reg. Date": "22-09-2026", "Sections of Law": "U/s 85 BNS & 3,4 DP Act",
-        "Complainant / Accused": "D. Swapna / A1-Raju & 2 others", "IO Name & Rank": "SI P. Madhavi",
-        "Status": "Charge Sheet Filed", "Pending Reason": "Nil",
-        "Target Date": "25-12-2026", "Latest Remarks": "CS filed before JFCM Palasa", "Last Updated": ""
+        "S.No": "5",
+        "Police Station": "Palasa Kasibugga PS",
+        "FIR NO": "91/2026",
+        "ACTS & SEC": "U/s 85 BNS & 3,4 DP Act",
+        "FIR DT": "22-09-2026",
+        "Year": "2026",
+        "Crime Head": "498A / Dowry",
+        "Act Type": "BNS & SLL",
+        "Gravity Type": "Non-Grave",
+        "Old Reason for UI": "Under Investigation",
+        "Reason for UI": "Charged",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "15-12-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "CC No. 412/2026 JFCM Palasa",
+        "Merge PS Names": "Kasibugga"
       },
       {
-        "Sl.No": "6", "Sub-Division": "Srikakulam", "Police Station": "Amadalavalasa PS",
-        "Cr.No": "153/2024", "Reg. Date": "10-11-2024", "Sections of Law": "U/s 305 BNS",
-        "Complainant / Accused": "G. Trinadh / Unknown", "IO Name & Rank": "SI R. Jagadeesh",
-        "Status": "Pending - CDR / Technical", "Pending Reason": "Tower dump analysis in progress",
-        "Target Date": "18-01-2027", "Latest Remarks": "IMEI tracking ongoing", "Last Updated": ""
+        "S.No": "6",
+        "Police Station": "Amadalavalasa PS",
+        "FIR NO": "153/2024",
+        "ACTS & SEC": "U/s 305 BNS",
+        "FIR DT": "10-11-2024",
+        "Year": "2024",
+        "Crime Head": "House Breaking",
+        "Act Type": "BNS",
+        "Gravity Type": "Grave",
+        "Old Reason for UI": "Pending Clue",
+        "Reason for UI": "Legal Opinion",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "18-02-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "PR No. 89/2024",
+        "Merge PS Names": "Amadalavalasa"
       }
     ];
     return {
