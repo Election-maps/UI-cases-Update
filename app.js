@@ -535,13 +535,22 @@
     for (const col of visibleCols) {
       const th = document.createElement("th");
       th.className = "sortable";
-      th.textContent = col;
+      const thInner = document.createElement("div");
+      thInner.className = "th-inner";
+      const parts = String(col).split(/([/,])/);
+      for (const p of parts) {
+        thInner.appendChild(document.createTextNode(p));
+        if (p === "/" || p === ",") {
+          thInner.appendChild(document.createElement("wbr"));
+        }
+      }
       if (state.sort.column === col && state.sort.dir) {
         const arrow = document.createElement("span");
         arrow.className = "sort-arrow";
         arrow.textContent = state.sort.dir === "asc" ? "▲" : "▼";
-        th.appendChild(arrow);
+        thInner.appendChild(arrow);
       }
+      th.appendChild(thInner);
       th.addEventListener("click", () => {
         if (state.sort.column !== col) {
           state.sort = { column: col, dir: "asc" };

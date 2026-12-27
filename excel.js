@@ -217,6 +217,27 @@ const ExcelEngine = (() => {
     return "neutral";
   }
 
+  function applyHeaderWrapStyle(ws, colCount) {
+    const headerStyle = {
+      font: { bold: true, sz: 11, color: { rgb: "0F172A" } },
+      fill: { fgColor: { rgb: "FCE4D6" } },
+      alignment: { wrapText: true, vertical: "center", horizontal: "center" },
+      border: {
+        top: { style: "thin", color: { rgb: "94A3B8" } },
+        bottom: { style: "thin", color: { rgb: "94A3B8" } },
+        left: { style: "thin", color: { rgb: "94A3B8" } },
+        right: { style: "thin", color: { rgb: "94A3B8" } }
+      }
+    };
+    for (let c = 0; c < colCount; c++) {
+      const addr = XLSX.utils.encode_cell({ r: 0, c });
+      if (ws[addr]) {
+        ws[addr].s = headerStyle;
+      }
+    }
+    ws["!rows"] = [{ hpt: 52 }];
+  }
+
   function exportToExcel({ fileName, sheetName, columns, rows, fieldMap, includeSummary }) {
     const wb = XLSX.utils.book_new();
     const exportRows = rows.map((r) => {
@@ -229,13 +250,15 @@ const ExcelEngine = (() => {
 
     const ws = XLSX.utils.json_to_sheet(exportRows, { header: columns });
     ws["!cols"] = columns.map((col) => {
-      let maxLen = col.length + 2;
+      let maxDataLen = 10;
       for (let i = 0; i < Math.min(exportRows.length, 300); i++) {
         const len = String(exportRows[i][col] || "").length;
-        if (len > maxLen) maxLen = len;
+        if (len > maxDataLen) maxDataLen = len;
       }
-      return { wch: Math.min(Math.max(maxLen + 2, 12), 46) };
+      const headerWidth = Math.min(col.length + 2, 24);
+      return { wch: Math.min(Math.max(maxDataLen + 2, headerWidth, 10), 32) };
     });
+    applyHeaderWrapStyle(ws, columns.length);
     XLSX.utils.book_append_sheet(wb, ws, (sheetName || "UI Cases").slice(0, 31));
 
     if (includeSummary && rows.length > 0) {
@@ -327,7 +350,8 @@ const ExcelEngine = (() => {
       "Merge PS Names": "Srikakulam I Town"
     };
     const ws = XLSX.utils.json_to_sheet([sampleRow], { header: STANDARD_COLUMNS });
-    ws["!cols"] = STANDARD_COLUMNS.map((c) => ({ wch: Math.min(Math.max(c.length + 3, 14), 42) }));
+    ws["!cols"] = STANDARD_COLUMNS.map((c) => ({ wch: Math.min(Math.max(c.length + 2, 12), 26) }));
+    applyHeaderWrapStyle(ws, STANDARD_COLUMNS.length);
     XLSX.utils.book_append_sheet(wb, ws, "UI Cases");
     XLSX.writeFile(wb, "UI_Cases_Template.xlsx");
   }
