@@ -2213,12 +2213,24 @@
         saved.rows.some((r) => ["RFSL", "Pending Documents", "Other Department", "Pending Arrest", "Charged"].includes(r.data["Reason for UI"])));
 
     if (saved && !isStaleSample && Array.isArray(saved.columns) && saved.columns.length > 0) {
+      const removedCols = new Set(saved.columns.filter((c) => /^last\s*(updated|udate)$/i.test(c)));
       state.fileName = saved.fileName || "Saved_UI_Cases.xlsx";
       state.sheetName = saved.sheetName || "UI Cases";
-      state.columns = saved.columns;
-      state.hiddenColumns = new Set(saved.hiddenColumns || []);
-      state.rows = saved.rows || [];
+      state.columns = saved.columns.filter((c) => !removedCols.has(c));
+      state.hiddenColumns = new Set((saved.hiddenColumns || []).filter((c) => !removedCols.has(c)));
+      state.rows = (saved.rows || []).map((r) => {
+        if (removedCols.size === 0) return r;
+        const data = { ...r.data };
+        const original = { ...r.original };
+        for (const rc of removedCols) {
+          delete data[rc];
+          delete original[rc];
+        }
+        const modifiedFields = (r.modifiedFields || []).filter((f) => !removedCols.has(f));
+        return { ...r, data, original, modifiedFields, modified: modifiedFields.length > 0 };
+      });
       state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
+      if (removedCols.size > 0) scheduleSave();
       renderAll();
       return;
     }

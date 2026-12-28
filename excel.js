@@ -186,10 +186,12 @@ const ExcelEngine = (() => {
     }
     if (lastColIdx < 0) return { columns: [], rows: [] };
 
-    const columns = [];
+    let columns = [];
     const seen = new Map();
+    const validColIndices = [];
     for (let c = 0; c <= lastColIdx; c++) {
       let name = normalizeCell(rawHeaders[c]).replace(/\s+/g, " ") || `Column_${c + 1}`;
+      if (/^last\s*(updated|udate)$/i.test(name)) continue;
       if (seen.has(name)) {
         const count = seen.get(name) + 1;
         seen.set(name, count);
@@ -198,6 +200,7 @@ const ExcelEngine = (() => {
         seen.set(name, 1);
       }
       columns.push(name);
+      validColIndices.push(c);
     }
 
     const fm = detectFieldMap(columns);
@@ -206,13 +209,14 @@ const ExcelEngine = (() => {
       const rawRow = aoa[r] || [];
       const obj = {};
       let hasData = false;
-      for (let c = 0; c < columns.length; c++) {
+      for (let i = 0; i < columns.length; i++) {
+        const c = validColIndices[i];
         let val = normalizeCell(rawRow[c]);
-        if (columns[c] === fm.disposalDate && val !== "") {
+        if (columns[i] === fm.disposalDate && val !== "") {
           const normDate = normalizeToDDMMYYYY(val);
           if (normDate !== null) val = normDate;
         }
-        obj[columns[c]] = val;
+        obj[columns[i]] = val;
         if (val !== "") hasData = true;
       }
       if (hasData) {
