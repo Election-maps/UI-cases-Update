@@ -532,6 +532,12 @@ html, body {
 .dash-table tbody tr:hover {
   background: var(--primary-soft);
 }
+.dash-table tbody tr.dash-total-row td {
+  background: var(--surface-alt);
+  font-weight: 800;
+  border-top: 2px solid var(--border-strong);
+  cursor: default;
+}
 
 .dash-bar-list {
   padding: 10px 14px;

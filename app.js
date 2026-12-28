@@ -417,6 +417,9 @@
         const st = fm.status ? d[fm.status] : "";
         if (ExcelEngine.classifyStatus(st) === "disposed") return false;
         if (!isBefore2023(row)) return false;
+      } else if (state.filters.kpiMode === "actual_ui") {
+        const st = fm.status ? String(d[fm.status] || "").trim().toLowerCase() : "";
+        if (st === "sc/prc/cc no. awaited") return false;
       }
 
       if (state.filters.ps && fm.ps && d[fm.ps] !== state.filters.ps) return false;
@@ -774,52 +777,111 @@
     psBody.className = expanded ? "dash-card-body is-expanded" : "dash-card-body";
     if (fm.ps) {
       const psMap = new Map();
+      let totAll = 0;
+      let totAwaited = 0;
+      let totActual = 0;
+      let totBefore2023 = 0;
+
       for (const r of state.rows) {
         const ps = r.data[fm.ps] || "(Unspecified)";
-        if (!psMap.has(ps)) psMap.set(ps, { total: 0, pending: 0, disposed: 0, before2023: 0 });
+        if (!psMap.has(ps)) psMap.set(ps, { total: 0, awaited: 0, actual: 0, before2023: 0 });
         const st = psMap.get(ps);
         st.total++;
-        const kind = ExcelEngine.classifyStatus(fm.status ? r.data[fm.status] : "");
-        if (kind === "disposed") {
-          st.disposed++;
+        totAll++;
+        const reasonVal = fm.status ? String(r.data[fm.status] || "").trim() : "";
+        if (reasonVal.toLowerCase() === "sc/prc/cc no. awaited") {
+          st.awaited++;
+          totAwaited++;
         } else {
-          st.pending++;
-          if (isBefore2023(r)) st.before2023++;
+          st.actual++;
+          totActual++;
+        }
+        const kind = ExcelEngine.classifyStatus(reasonVal);
+        if (kind !== "disposed" && isBefore2023(r)) {
+          st.before2023++;
+          totBefore2023++;
         }
       }
 
       const tbl = document.createElement("table");
       tbl.className = "dash-table";
-      tbl.innerHTML = `<thead><tr><th>Police Station</th><th class="num">Total</th><th class="num">Pending</th><th class="num">Charged</th><th class="num">Before 2023</th></tr></thead>`;
+      tbl.innerHTML = `<thead><tr><th>Police Station</th><th class="num">Total UI Cases</th><th class="num">SC/PRC/CC No. Awaited</th><th class="num">Actual UI Cases</th><th class="num">Before 2023</th></tr></thead>`;
       const tbody = document.createElement("tbody");
       for (const [ps, st] of [...psMap.entries()].sort((a, b) => b[1].total - a[1].total)) {
         const tr = document.createElement("tr");
         const tdName = document.createElement("td");
         tdName.textContent = ps;
+        tdName.title = "Click to view all UI cases for this PS";
+        tdName.addEventListener("click", () => {
+          if (ps === "(Unspecified)") return;
+          resetFiltersState();
+          state.filters.ps = ps;
+          el.filterPS.value = ps;
+          state.page = 1;
+          state.activeView = "cases";
+          renderAll();
+        });
+
         const tdTot = document.createElement("td");
         tdTot.className = "num";
         tdTot.textContent = st.total;
-        const tdPend = document.createElement("td");
-        tdPend.className = "num";
-        tdPend.textContent = st.pending;
-        const tdDisp = document.createElement("td");
-        tdDisp.className = "num";
-        tdDisp.textContent = st.disposed;
+        tdTot.addEventListener("click", () => tdName.click());
+
+        const tdAwait = document.createElement("td");
+        tdAwait.className = "num";
+        tdAwait.textContent = st.awaited;
+        tdAwait.title = "Click to view SC/PRC/CC No. Awaited cases for this PS";
+        tdAwait.addEventListener("click", () => {
+          if (ps === "(Unspecified)") return;
+          resetFiltersState();
+          state.filters.ps = ps;
+          el.filterPS.value = ps;
+          state.filters.status = "SC/PRC/CC No. Awaited";
+          el.filterStatus.value = "SC/PRC/CC No. Awaited";
+          state.page = 1;
+          state.activeView = "cases";
+          renderAll();
+        });
+
+        const tdActual = document.createElement("td");
+        tdActual.className = "num";
+        tdActual.style.fontWeight = "700";
+        tdActual.textContent = st.actual;
+        tdActual.title = "Click to view Actual UI Cases (excluding SC/PRC/CC No. Awaited)";
+        tdActual.addEventListener("click", () => {
+          if (ps === "(Unspecified)") return;
+          resetFiltersState();
+          state.filters.ps = ps;
+          el.filterPS.value = ps;
+          state.filters.kpiMode = "actual_ui";
+          state.page = 1;
+          state.activeView = "cases";
+          renderAll();
+        });
+
         const tdOld = document.createElement("td");
         tdOld.className = "num";
         tdOld.textContent = st.before2023;
-        tr.append(tdName, tdTot, tdPend, tdDisp, tdOld);
-        tr.addEventListener("click", () => {
-          if (ps !== "(Unspecified)") {
-            state.filters.ps = ps;
-            el.filterPS.value = ps;
-            state.page = 1;
-            if (state.activeView === "dashboard") state.activeView = "cases";
-            renderAll();
-          }
+        tdOld.addEventListener("click", () => {
+          if (ps === "(Unspecified)") return;
+          resetFiltersState();
+          state.filters.ps = ps;
+          el.filterPS.value = ps;
+          state.filters.kpiMode = "overdue";
+          state.page = 1;
+          state.activeView = "cases";
+          renderAll();
         });
+
+        tr.append(tdName, tdTot, tdAwait, tdActual, tdOld);
         tbody.appendChild(tr);
       }
+
+      const totTr = document.createElement("tr");
+      totTr.className = "dash-total-row";
+      totTr.innerHTML = `<td>Grand Total</td><td class="num">${totAll}</td><td class="num">${totAwaited}</td><td class="num">${totActual}</td><td class="num">${totBefore2023}</td>`;
+      tbody.appendChild(totTr);
+
       tbl.appendChild(tbody);
       psBody.appendChild(tbl);
     } else {
