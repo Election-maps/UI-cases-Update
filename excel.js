@@ -116,6 +116,29 @@ const ExcelEngine = (() => {
     return `${pad2(day)}-${pad2(month)}-${year}`;
   }
 
+  function importNormalizeExcelDate(val) {
+    const strict = normalizeToDDMMYYYY(val);
+    if (strict !== null) return strict;
+    const s = String(val || "").trim();
+    // Handle SheetJS m/d/yy text format (e.g. 2/28/16, 7/20/19)
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+    if (m) {
+      let month = Number(m[1]);
+      let day = Number(m[2]);
+      const year = 2000 + Number(m[3]);
+      if (month > 12 && day <= 12) {
+        const tmp = month;
+        month = day;
+        day = tmp;
+      }
+      const d = new Date(year, month - 1, day);
+      if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+        return `${pad2(day)}-${pad2(month)}-${year}`;
+      }
+    }
+    return s;
+  }
+
   function toISODate(val) {
     const norm = normalizeToDDMMYYYY(val);
     if (!norm) return "";
@@ -173,7 +196,7 @@ const ExcelEngine = (() => {
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) return { columns: [], rows: [] };
 
-    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
+    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true });
     if (!aoa || aoa.length === 0) return { columns: [], rows: [] };
 
     const headerIdx = detectHeaderRowIndex(aoa);
@@ -212,9 +235,8 @@ const ExcelEngine = (() => {
       for (let i = 0; i < columns.length; i++) {
         const c = validColIndices[i];
         let val = normalizeCell(rawRow[c]);
-        if (columns[i] === fm.disposalDate && val !== "") {
-          const normDate = normalizeToDDMMYYYY(val);
-          if (normDate !== null) val = normDate;
+        if ((columns[i] === fm.disposalDate || columns[i] === fm.date) && val !== "") {
+          val = importNormalizeExcelDate(val);
         }
         obj[columns[i]] = val;
         if (val !== "") hasData = true;
@@ -551,6 +573,7 @@ const ExcelEngine = (() => {
     detectFieldMap,
     classifyStatus,
     parseFlexibleDate,
+    importNormalizeExcelDate,
     normalizeToDDMMYYYY,
     toISODate,
     getAgeMonths,

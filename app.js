@@ -2116,24 +2116,9 @@
       }
     }
 
-    // 2. Fallback: check raw Excel file committed in repo (exact names or any .xlsx/.xls/.csv in repo root)
-    const excelCandidates = ["ui_cases.xlsx", "data/ui_cases.xlsx"];
-    try {
-      const dirRes = await fetch(`https://api.github.com/repos/Election-maps/UI-cases-Update/contents?ref=main&t=${bust}`, { cache: "no-store" });
-      if (dirRes.ok) {
-        const items = await dirRes.json();
-        if (Array.isArray(items)) {
-          for (const item of items) {
-            if (item && item.type === "file" && /\.(xlsx|xls|csv)$/i.test(item.name) && !excelCandidates.includes(item.path)) {
-              excelCandidates.push(item.path);
-            }
-          }
-        }
-      }
-    } catch {
-      // Ignore API errors
-    }
-
+    // 2. Fallback: check raw Excel file committed in repo (direct static paths first, then GitHub directory listing)
+    const excelCandidates = ["UI Cases update_updated_2026.xlsx", "ui_cases.xlsx", "data/ui_cases.xlsx"];
+    let foundDirect = false;
     for (const url of excelCandidates) {
       try {
         const encodedUrl = url.split("/").map(encodeURIComponent).join("/");
@@ -2145,6 +2130,7 @@
           const sheetName = wb.SheetNames[0];
           const parsed = ExcelEngine.parseWorksheet(wb, sheetName);
           if (parsed.columns.length > 0) {
+            foundDirect = true;
             return {
               fileName: url.split("/").pop(),
               sheetName,
@@ -2156,6 +2142,41 @@
         }
       } catch {
         // Ignore if not present
+      }
+    }
+
+    if (!foundDirect) {
+      try {
+        const dirRes = await fetch(`https://api.github.com/repos/Election-maps/UI-cases-Update/contents?ref=main&t=${bust}`, { cache: "no-store" });
+        if (dirRes.ok) {
+          const items = await dirRes.json();
+          if (Array.isArray(items)) {
+            for (const item of items) {
+              if (item && item.type === "file" && /\.(xlsx|xls|csv)$/i.test(item.name) && !excelCandidates.includes(item.path)) {
+                const encodedUrl = item.path.split("/").map(encodeURIComponent).join("/");
+                const res = await fetch(`${encodedUrl}?t=${bust}`, { cache: "no-store" });
+                if (!res.ok) continue;
+                const buf = await res.arrayBuffer();
+                const wb = ExcelEngine.readWorkbookBuffer(buf);
+                if (wb.SheetNames && wb.SheetNames.length > 0) {
+                  const sheetName = wb.SheetNames[0];
+                  const parsed = ExcelEngine.parseWorksheet(wb, sheetName);
+                  if (parsed.columns.length > 0) {
+                    return {
+                      fileName: item.name,
+                      sheetName,
+                      columns: parsed.columns,
+                      rows: parsed.rows,
+                      publishedAt: res.headers.get("last-modified") || item.path
+                    };
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Ignore API errors
       }
     }
     return null;
@@ -2220,7 +2241,24 @@
         return { ...r, data, original, modifiedFields, modified: modifiedFields.length > 0 };
       });
       state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
-      if (removedCols.size > 0) scheduleSave();
+      let normalizedOldDates = false;
+      const dateCols = [state.fieldMap.date, state.fieldMap.disposalDate].filter(Boolean);
+      if (dateCols.length > 0) {
+        for (const r of state.rows) {
+          for (const dc of dateCols) {
+            const cur = r.data[dc];
+            if (cur && /^\d{1,2}\/\d{1,2}\/\d{2}$/.test(cur)) {
+              const fixed = ExcelEngine.importNormalizeExcelDate(cur);
+              if (fixed !== cur) {
+                r.data[dc] = fixed;
+                if (r.original[dc] === cur) r.original[dc] = fixed;
+                normalizedOldDates = true;
+              }
+            }
+          }
+        }
+      }
+      if (removedCols.size > 0 || normalizedOldDates) scheduleSave();
       renderAll();
       return;
     }
