@@ -785,8 +785,6 @@
     if (!row) return false;
     if (recordUndo) pushUndo();
 
-    const tsCol = state.fieldMap.updatedAt;
-    const prevTs = tsCol ? row.data[tsCol] : "";
     let changed = false;
     for (const [k, v] of Object.entries(patch)) {
       const val = String(v ?? "").trim();
@@ -802,11 +800,6 @@
     }
 
     if (changed) {
-      const userEditedTs = Object.prototype.hasOwnProperty.call(patch, tsCol) && patch[tsCol] !== prevTs;
-      if (tsCol && !userEditedTs) {
-        row.data[tsCol] = ExcelEngine.formatTimestampNow();
-        if (!row.modifiedFields.includes(tsCol)) row.modifiedFields.push(tsCol);
-      }
       row.modified = row.modifiedFields.length > 0;
       persistAndRender();
     }
@@ -849,8 +842,6 @@
     }
 
     pushUndo();
-    const tsCol = state.fieldMap.updatedAt;
-    const now = ExcelEngine.formatTimestampNow();
     let updated = 0;
 
     for (const row of state.rows) {
@@ -858,10 +849,6 @@
       if (row.data[field] !== val) {
         row.data[field] = val;
         if (!row.modifiedFields.includes(field)) row.modifiedFields.push(field);
-        if (tsCol && field !== tsCol) {
-          row.data[tsCol] = now;
-          if (!row.modifiedFields.includes(tsCol)) row.modifiedFields.push(tsCol);
-        }
         row.modified = true;
         updated++;
       }
@@ -1008,9 +995,6 @@
     const formData = collectDrawerFormData();
     if (state.isCreatingNew) {
       pushUndo();
-      if (state.fieldMap.updatedAt && !formData[state.fieldMap.updatedAt]) {
-        formData[state.fieldMap.updatedAt] = ExcelEngine.formatTimestampNow();
-      }
       state.rows.unshift({
         id: uid(),
         data: formData,
@@ -1673,7 +1657,15 @@
     portalDataInitialized = true;
 
     const saved = await CasesDB.load();
-    if (saved && Array.isArray(saved.columns) && saved.columns.length > 0) {
+    const isStaleSample =
+      saved &&
+      saved.fileName === "Sample_UI_Cases_2026.xlsx" &&
+      (saved.columns.includes("Last Updated") ||
+        saved.columns.includes("Target Date") ||
+        saved.columns.includes("Sl.No") ||
+        saved.columns.length !== ExcelEngine.STANDARD_COLUMNS.length);
+
+    if (saved && !isStaleSample && Array.isArray(saved.columns) && saved.columns.length > 0) {
       state.fileName = saved.fileName || "Saved_UI_Cases.xlsx";
       state.sheetName = saved.sheetName || "UI Cases";
       state.columns = saved.columns;

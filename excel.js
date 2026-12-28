@@ -203,8 +203,7 @@ const ExcelEngine = (() => {
       oldReason: find([/old\s*reason/i]),
       status: find([/^reason\s*for\s*ui$/i, /^status$/i, /stage/i, /case\s*status/i]),
       disposalDate: find([/date\s*of\s*charge/i, /disposal/i]),
-      remarks: find([/any\s*remarks/i, /remark/i, /note/i]),
-      updatedAt: find([/last\s*updated/i, /updated\s*at/i, /updated\s*on/i])
+      remarks: find([/any\s*remarks/i, /remark/i, /note/i])
     };
   }
 
