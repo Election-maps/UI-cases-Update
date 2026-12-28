@@ -243,6 +243,33 @@ html, body {
   color: #ffffff;
 }
 
+.btn-warning {
+  background: #d97706;
+  color: #ffffff;
+}
+.btn-warning:hover:not(:disabled) {
+  background: #b45309;
+}
+
+.sync-banner {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.publish-footer {
+  justify-content: space-between;
+  align-items: center;
+}
+
 .btn-outline {
   background: var(--surface);
   color: var(--text);

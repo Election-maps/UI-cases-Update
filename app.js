@@ -5,6 +5,11 @@
   const PORTAL_PASS = "DCRBSKL";
   const AUTH_STORAGE_KEY = "ui_cases_portal_user";
   const ADMIN_PASSWORD = "Admin123";
+  const GH_OWNER = "Election-maps";
+  const GH_REPO = "UI-cases-Update";
+  const GH_BRANCH = "main";
+  const GH_DATA_PATH = "data/ui_cases.json";
+  const GH_TOKEN_STORAGE_KEY = "ui_cases_gh_token";
 
   const QUICK_STATUSES = [
     "SC/PRC/CC No. Awaited",
@@ -53,6 +58,8 @@
     isCreatingNew: false,
     adminUnlocked: false,
     activeView: "dashboard",
+    publishedAt: "",
+    pendingRemoteUpdate: null,
     pendingUnlockCallback: null,
     pendingWorkbook: null,
     pendingFileName: ""
@@ -70,8 +77,11 @@
     datasetMeta: document.getElementById("datasetMeta"),
     excelFileInput: document.getElementById("excelFileInput"),
     btnImportExcel: document.getElementById("btnImportExcel"),
+    btnPublishList: document.getElementById("btnPublishList"),
     btnExportExcel: document.getElementById("btnExportExcel"),
     btnSummaryModal: document.getElementById("btnSummaryModal"),
+    syncBanner: document.getElementById("syncBanner"),
+    btnApplySyncUpdate: document.getElementById("btnApplySyncUpdate"),
     btnThemeToggle: document.getElementById("btnThemeToggle"),
     themeIconSun: document.getElementById("themeIconSun"),
     themeIconMoon: document.getElementById("themeIconMoon"),
@@ -153,6 +163,16 @@
     utilityModalBody: document.getElementById("utilityModalBody"),
     utilityModalFooter: document.getElementById("utilityModalFooter"),
     btnCloseUtilityModal: document.getElementById("btnCloseUtilityModal"),
+    publishModalBackdrop: document.getElementById("publishModalBackdrop"),
+    publishForm: document.getElementById("publishForm"),
+    publishSummaryText: document.getElementById("publishSummaryText"),
+    githubTokenInput: document.getElementById("githubTokenInput"),
+    rememberTokenCb: document.getElementById("rememberTokenCb"),
+    publishErrorMsg: document.getElementById("publishErrorMsg"),
+    btnClosePublishModal: document.getElementById("btnClosePublishModal"),
+    btnCancelPublish: document.getElementById("btnCancelPublish"),
+    btnConfirmPublish: document.getElementById("btnConfirmPublish"),
+    btnDownloadPublishedJson: document.getElementById("btnDownloadPublishedJson"),
     passwordModalBackdrop: document.getElementById("passwordModalBackdrop"),
     passwordModalForm: document.getElementById("passwordModalForm"),
     adminPasswordInput: document.getElementById("adminPasswordInput"),
@@ -228,7 +248,8 @@
         sheetName: state.sheetName,
         columns: state.columns,
         hiddenColumns: [...state.hiddenColumns],
-        rows: state.rows
+        rows: state.rows,
+        publishedAt: state.publishedAt || ""
       };
       await CasesDB.save(payload);
     }, 180);
@@ -240,7 +261,7 @@
     if (toastMsg) showToast(toastMsg, "success");
   }
 
-  function loadDataset({ fileName, sheetName, columns, rows, mode = "replace" }) {
+  function loadDataset({ fileName, sheetName, columns, rows, mode = "replace", publishedAt = "" }) {
     pushUndo();
 
     const finalCols = [...columns];
@@ -250,6 +271,7 @@
       state.sheetName = sheetName;
       state.columns = finalCols;
       state.hiddenColumns = new Set();
+      state.publishedAt = publishedAt;
       state.rows = rows.map((raw) => {
         const data = {};
         for (const c of finalCols) data[c] = raw[c] ?? "";
@@ -474,6 +496,7 @@
     el.emptyState.classList.toggle("hidden", hasData);
     el.workspace.classList.toggle("hidden", !hasData);
     el.btnExportExcel.disabled = !hasData;
+    el.btnPublishList.disabled = !hasData;
     el.btnSummaryModal.disabled = !hasData;
 
     if (!hasData) {
@@ -1723,7 +1746,8 @@
       mode: el.importModeSelect.value
     });
     closeImportModal();
-    showToast(`Imported ${parsed.rows.length} cases from ${state.pendingFileName}`, "success");
+    showToast(`Imported ${parsed.rows.length} cases from ${state.pendingFileName}. Click "Publish List" to share with all users.`, "success");
+    openPublishModal();
   }
 
   function closeImportModal() {
@@ -2174,6 +2198,62 @@
     // Utility Modal
     el.btnCloseUtilityModal.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
 
+    // Publish & Sync Events
+    el.btnPublishList.addEventListener("click", openPublishModal);
+    el.btnClosePublishModal.addEventListener("click", closePublishModal);
+    el.btnCancelPublish.addEventListener("click", closePublishModal);
+    el.btnApplySyncUpdate.addEventListener("click", () => {
+      if (!state.pendingRemoteUpdate) return;
+      loadDataset({ ...state.pendingRemoteUpdate, mode: "replace" });
+      state.pendingRemoteUpdate = null;
+      el.syncBanner.classList.add("hidden");
+      showToast("Loaded latest list published by Admin", "success");
+    });
+    el.btnDownloadPublishedJson.addEventListener("click", () => {
+      const payload = buildPublishPayload();
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ui_cases.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("Downloaded ui_cases.json (upload to data/ui_cases.json in GitHub)", "success");
+    });
+    el.publishForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const token = el.githubTokenInput.value.trim();
+      if (!token) {
+        el.publishErrorMsg.textContent = "Enter your GitHub Token (or click Download JSON).";
+        el.publishErrorMsg.classList.remove("hidden");
+        return;
+      }
+      el.publishErrorMsg.classList.add("hidden");
+      el.btnConfirmPublish.disabled = true;
+      el.btnConfirmPublish.textContent = "Publishing...";
+      try {
+        const payload = buildPublishPayload();
+        await publishToGitHub(token, payload);
+        if (el.rememberTokenCb.checked) {
+          localStorage.setItem(GH_TOKEN_STORAGE_KEY, token);
+        } else {
+          localStorage.removeItem(GH_TOKEN_STORAGE_KEY);
+        }
+        state.publishedAt = payload.publishedAt;
+        scheduleSave();
+        closePublishModal();
+        showToast("Published! Everyone opening the link will see this list.", "success");
+      } catch (err) {
+        el.publishErrorMsg.textContent = err.message || "Failed to publish to GitHub.";
+        el.publishErrorMsg.classList.remove("hidden");
+      } finally {
+        el.btnConfirmPublish.disabled = false;
+        el.btnConfirmPublish.textContent = "Publish Live";
+      }
+    });
+
     // Password Modal
     el.btnClosePasswordModal.addEventListener("click", closePasswordModal);
     el.btnCancelPassword.addEventListener("click", closePasswordModal);
@@ -2223,11 +2303,111 @@
     return sessionStorage.getItem(AUTH_STORAGE_KEY) === PORTAL_USER;
   }
 
-  async function tryAutoLoadRepoExcel() {
-    const candidates = ["ui_cases.xlsx", "data/ui_cases.xlsx"];
-    for (const url of candidates) {
+  function buildPublishPayload() {
+    const publishedAt = new Date().toISOString();
+    return {
+      fileName: state.fileName || "UI_Cases.xlsx",
+      sheetName: state.sheetName || "UI Cases",
+      columns: state.columns,
+      rows: state.rows.map((r) => {
+        const obj = {};
+        for (const c of state.columns) obj[c] = r.data[c] ?? "";
+        return obj;
+      }),
+      publishedAt
+    };
+  }
+
+  function encodeUtf8Base64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  }
+
+  function openPublishModal() {
+    if (state.rows.length === 0) return;
+    if (!state.adminUnlocked) {
+      requireAdminUnlock(() => openPublishModal());
+      return;
+    }
+    el.publishSummaryText.textContent = `${state.fileName} • ${state.rows.length} cases (${state.columns.length} columns)`;
+    el.githubTokenInput.value = localStorage.getItem(GH_TOKEN_STORAGE_KEY) || "";
+    el.publishErrorMsg.classList.add("hidden");
+    el.publishModalBackdrop.classList.remove("hidden");
+  }
+
+  function closePublishModal() {
+    el.publishModalBackdrop.classList.add("hidden");
+    el.publishErrorMsg.classList.add("hidden");
+  }
+
+  async function publishToGitHub(token, payload) {
+    const apiUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${GH_DATA_PATH}`;
+    const headers = {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    };
+
+    let existingSha = null;
+    const getRes = await fetch(`${apiUrl}?ref=${GH_BRANCH}`, { headers });
+    if (getRes.ok) {
+      const info = await getRes.json();
+      existingSha = info.sha;
+    } else if (getRes.status !== 404) {
+      const errData = await getRes.json().catch(() => ({}));
+      throw new Error(errData.message || `GitHub check failed (${getRes.status})`);
+    }
+
+    const jsonText = JSON.stringify(payload);
+    const body = {
+      message: `Publish UI Cases list (${payload.rows.length} cases)`,
+      content: encodeUtf8Base64(jsonText),
+      branch: GH_BRANCH
+    };
+    if (existingSha) body.sha = existingSha;
+
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(body)
+    });
+    if (!putRes.ok) {
+      const errData = await putRes.json().catch(() => ({}));
+      throw new Error(errData.message || `Publish failed (${putRes.status})`);
+    }
+  }
+
+  async function tryFetchPublishedDataset() {
+    const bust = Date.now();
+    // 1. Check published JSON from Admin
+    try {
+      const res = await fetch(`${GH_DATA_PATH}?t=${bust}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && Array.isArray(json.columns) && json.columns.length > 0 && Array.isArray(json.rows)) {
+          return {
+            fileName: json.fileName || "Published_UI_Cases.xlsx",
+            sheetName: json.sheetName || "UI Cases",
+            columns: json.columns.filter((c) => !/^last\s*(updated|udate)$/i.test(c)),
+            rows: json.rows,
+            publishedAt: json.publishedAt || ""
+          };
+        }
+      }
+    } catch {
+      // Ignore if not published yet
+    }
+
+    // 2. Fallback: check raw Excel file committed in repo
+    const excelCandidates = ["ui_cases.xlsx", "data/ui_cases.xlsx"];
+    for (const url of excelCandidates) {
       try {
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await fetch(`${url}?t=${bust}`, { cache: "no-store" });
         if (!res.ok) continue;
         const buf = await res.arrayBuffer();
         const wb = ExcelEngine.readWorkbookBuffer(buf);
@@ -2235,21 +2415,20 @@
           const sheetName = wb.SheetNames[0];
           const parsed = ExcelEngine.parseWorksheet(wb, sheetName);
           if (parsed.columns.length > 0) {
-            loadDataset({
+            return {
               fileName: url.split("/").pop(),
               sheetName,
               columns: parsed.columns,
               rows: parsed.rows,
-              mode: "replace"
-            });
-            return true;
+              publishedAt: res.headers.get("last-modified") || "repo-excel"
+            };
           }
         }
       } catch {
         // Ignore if not present
       }
     }
-    return false;
+    return null;
   }
 
   let portalDataInitialized = false;
@@ -2262,7 +2441,7 @@
     }
     portalDataInitialized = true;
 
-    const saved = await CasesDB.load();
+    const [saved, repoData] = await Promise.all([CasesDB.load(), tryFetchPublishedDataset()]);
     const isStaleSample =
       saved &&
       saved.fileName === "Sample_UI_Cases_2026.xlsx" &&
@@ -2272,10 +2451,31 @@
         saved.columns.length !== ExcelEngine.STANDARD_COLUMNS.length ||
         saved.rows.some((r) => ["RFSL", "Pending Documents", "Other Department", "Pending Arrest", "Charged"].includes(r.data["Reason for UI"])));
 
-    if (saved && !isStaleSample && Array.isArray(saved.columns) && saved.columns.length > 0) {
+    const hasValidSaved = saved && !isStaleSample && Array.isArray(saved.columns) && saved.columns.length > 0;
+
+    if (repoData) {
+      const isSavedDemoOnly = hasValidSaved && saved.fileName === "Sample_UI_Cases_2026.xlsx";
+      const hasNewerPublished = !hasValidSaved || isSavedDemoOnly || (repoData.publishedAt && repoData.publishedAt !== (saved.publishedAt || ""));
+      const hasLocalEdits = hasValidSaved && !isSavedDemoOnly && (saved.rows || []).some((r) => r.modified);
+
+      if (hasNewerPublished && !hasLocalEdits) {
+        loadDataset({ ...repoData, mode: "replace" });
+        state.undoStack = [];
+        el.btnUndo.disabled = true;
+        return;
+      }
+
+      if (hasNewerPublished && hasLocalEdits) {
+        state.pendingRemoteUpdate = repoData;
+        el.syncBanner.classList.remove("hidden");
+      }
+    }
+
+    if (hasValidSaved) {
       const removedCols = new Set(saved.columns.filter((c) => /^last\s*(updated|udate)$/i.test(c)));
       state.fileName = saved.fileName || "Saved_UI_Cases.xlsx";
       state.sheetName = saved.sheetName || "UI Cases";
+      state.publishedAt = saved.publishedAt || "";
       state.columns = saved.columns.filter((c) => !removedCols.has(c));
       state.hiddenColumns = new Set((saved.hiddenColumns || []).filter((c) => !removedCols.has(c)));
       state.rows = (saved.rows || []).map((r) => {
@@ -2295,17 +2495,14 @@
       return;
     }
 
-    const loadedFromRepo = await tryAutoLoadRepoExcel();
-    if (!loadedFromRepo) {
-      const demo = ExcelEngine.getDemoDataset();
-      loadDataset({
-        fileName: demo.fileName,
-        sheetName: demo.sheetName,
-        columns: demo.columns,
-        rows: demo.rows,
-        mode: "replace"
-      });
-    }
+    const demo = ExcelEngine.getDemoDataset();
+    loadDataset({
+      fileName: demo.fileName,
+      sheetName: demo.sheetName,
+      columns: demo.columns,
+      rows: demo.rows,
+      mode: "replace"
+    });
     state.undoStack = [];
     el.btnUndo.disabled = true;
   }
