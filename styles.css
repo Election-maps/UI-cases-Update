@@ -859,21 +859,6 @@ html, body {
   word-break: normal;
 }
 
-.cases-table td.col-checkbox,
-.cases-table th.col-checkbox {
-  width: 42px;
-  min-width: 42px;
-  text-align: center;
-  position: sticky;
-  left: 0;
-  z-index: 6;
-  background: var(--surface);
-}
-.cases-table thead th.col-checkbox {
-  z-index: 12;
-  background: var(--surface-alt);
-}
-
 .cases-table td.col-actions,
 .cases-table th.col-actions {
   width: 115px;

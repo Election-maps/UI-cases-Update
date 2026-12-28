@@ -41,7 +41,6 @@
     sort: { column: "", dir: null },
     page: 1,
     pageSize: 50,
-    selectedIds: new Set(),
     undoStack: [],
     activeDrawerRowId: null,
     isCreatingNew: false,
@@ -99,13 +98,6 @@
     btnManageColumns: document.getElementById("btnManageColumns"),
     visibleColCount: document.getElementById("visibleColCount"),
     btnUndo: document.getElementById("btnUndo"),
-    bulkBar: document.getElementById("bulkBar"),
-    selectedCount: document.getElementById("selectedCount"),
-    bulkFieldSelect: document.getElementById("bulkFieldSelect"),
-    bulkValueInput: document.getElementById("bulkValueInput"),
-    btnApplyBulk: document.getElementById("btnApplyBulk"),
-    btnBulkDelete: document.getElementById("btnBulkDelete"),
-    btnClearSelection: document.getElementById("btnClearSelection"),
     tableHead: document.getElementById("tableHead"),
     tableBody: document.getElementById("tableBody"),
     paginationInfo: document.getElementById("paginationInfo"),
@@ -257,7 +249,6 @@
           modifiedFields: []
         };
       });
-      state.selectedIds.clear();
       resetFiltersState();
     } else if (mode === "append") {
       for (const c of finalCols) {
@@ -488,7 +479,6 @@
     el.casesSectionSub.textContent = filtered.length === state.rows.length
       ? `${state.rows.length} total UI cases`
       : `Filtered: ${filtered.length} of ${state.rows.length} cases`;
-    renderBulkBar();
     renderTable(filtered);
   }
 
@@ -708,21 +698,6 @@
     fillSelect(el.filterCrimeHead, fm.crimeHead, "All Crime Heads", state.filters.crimeHead);
     fillSelect(el.filterStatus, fm.status, "All Reasons for UI", state.filters.status);
     el.filterAge.disabled = !fm.date;
-
-    // Populate bulk field select
-    const prevBulk = el.bulkFieldSelect.value;
-    el.bulkFieldSelect.innerHTML = '<option value="">Select field to update...</option>';
-    for (const c of state.columns) {
-      const opt = document.createElement("option");
-      opt.value = c;
-      opt.textContent = c;
-      el.bulkFieldSelect.appendChild(opt);
-    }
-    if (state.columns.includes(prevBulk)) {
-      el.bulkFieldSelect.value = prevBulk;
-    } else if (fm.status) {
-      el.bulkFieldSelect.value = fm.status;
-    }
   }
 
   function updateKPIs(filteredCount) {
@@ -780,28 +755,10 @@
     el.tableHead.innerHTML = "";
     const headTr = document.createElement("tr");
 
-    const checkTh = document.createElement("th");
-    checkTh.className = "col-checkbox";
-    const selectAllCb = document.createElement("input");
-    selectAllCb.type = "checkbox";
-    selectAllCb.title = "Select all visible on this page";
-
     const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
     if (state.page > totalPages) state.page = totalPages;
     const startIdx = (state.page - 1) * state.pageSize;
     const pageRows = filtered.slice(startIdx, startIdx + state.pageSize);
-
-    selectAllCb.checked = pageRows.length > 0 && pageRows.every((r) => state.selectedIds.has(r.id));
-    selectAllCb.addEventListener("change", () => {
-      for (const r of pageRows) {
-        if (selectAllCb.checked) state.selectedIds.add(r.id);
-        else state.selectedIds.delete(r.id);
-      }
-      renderBulkBar();
-      renderTable(filtered);
-    });
-    checkTh.appendChild(selectAllCb);
-    headTr.appendChild(checkTh);
 
     for (const col of visibleCols) {
       const th = document.createElement("th");
@@ -846,7 +803,7 @@
     if (pageRows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = visibleCols.length + 2;
+      td.colSpan = visibleCols.length + 1;
       td.style.textAlign = "center";
       td.style.padding = "32px";
       td.style.color = "var(--text-muted)";
@@ -860,22 +817,6 @@
       for (const row of pageRows) {
         const tr = document.createElement("tr");
         if (row.modified) tr.classList.add("is-modified");
-        if (state.selectedIds.has(row.id)) tr.classList.add("is-selected");
-
-        // Checkbox
-        const cbTd = document.createElement("td");
-        cbTd.className = "col-checkbox";
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.checked = state.selectedIds.has(row.id);
-        cb.addEventListener("change", () => {
-          if (cb.checked) state.selectedIds.add(row.id);
-          else state.selectedIds.delete(row.id);
-          renderBulkBar();
-          tr.classList.toggle("is-selected", cb.checked);
-        });
-        cbTd.appendChild(cb);
-        tr.appendChild(cbTd);
 
         // Data cells
         for (const col of visibleCols) {
@@ -1065,56 +1006,6 @@
     row.modified = false;
     row.modifiedFields = [];
     persistAndRender("Row reverted to original Excel value");
-  }
-
-  function renderBulkBar() {
-    const count = state.selectedIds.size;
-    el.bulkBar.classList.toggle("hidden", count === 0);
-    el.selectedCount.textContent = count;
-  }
-
-  function applyBulkUpdate() {
-    const field = el.bulkFieldSelect.value;
-    const val = el.bulkValueInput.value.trim();
-    if (!field) {
-      showToast("Select a field to update", "error");
-      return;
-    }
-    if (state.selectedIds.size === 0) return;
-
-    if (isProtectedColumn(field) && !state.adminUnlocked) {
-      requireAdminUnlock(() => applyBulkUpdate());
-      return;
-    }
-
-    pushUndo();
-    let updated = 0;
-
-    for (const row of state.rows) {
-      if (!state.selectedIds.has(row.id)) continue;
-      if (row.data[field] !== val) {
-        row.data[field] = val;
-        if (!row.modifiedFields.includes(field)) row.modifiedFields.push(field);
-        row.modified = true;
-        updated++;
-      }
-    }
-
-    el.bulkValueInput.value = "";
-    persistAndRender(`Updated ${field} for ${updated} selected cases`);
-  }
-
-  function bulkDeleteSelected() {
-    if (state.selectedIds.size === 0) return;
-    if (!state.adminUnlocked) {
-      requireAdminUnlock(() => bulkDeleteSelected());
-      return;
-    }
-    if (!confirm(`Delete ${state.selectedIds.size} selected case(s)? You can Undo if needed.`)) return;
-    pushUndo();
-    state.rows = state.rows.filter((r) => !state.selectedIds.has(r.id));
-    state.selectedIds.clear();
-    persistAndRender("Deleted selected cases");
   }
 
   // Drawer Logic
@@ -1831,15 +1722,6 @@
     el.btnAddColumn.addEventListener("click", openAddColumnModal);
     el.btnManageColumns.addEventListener("click", openManageColumnsModal);
     el.btnUndo.addEventListener("click", undoLastAction);
-
-    // Bulk actions
-    el.btnApplyBulk.addEventListener("click", applyBulkUpdate);
-    el.btnBulkDelete.addEventListener("click", bulkDeleteSelected);
-    el.btnClearSelection.addEventListener("click", () => {
-      state.selectedIds.clear();
-      renderBulkBar();
-      renderTable(getFilteredRows());
-    });
 
     // Drawer
     el.btnCloseDrawer.addEventListener("click", closeDrawer);
