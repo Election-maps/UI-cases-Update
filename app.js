@@ -46,7 +46,7 @@
     activeDrawerRowId: null,
     isCreatingNew: false,
     adminUnlocked: false,
-    activeView: "both",
+    activeView: "dashboard",
     pendingUnlockCallback: null,
     pendingWorkbook: null,
     pendingFileName: ""
