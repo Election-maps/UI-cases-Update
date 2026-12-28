@@ -110,14 +110,17 @@ const ExcelEngine = (() => {
     return bestIdx;
   }
 
+  function readWorkbookBuffer(arrayBuffer) {
+    const data = new Uint8Array(arrayBuffer);
+    return XLSX.read(data, { type: "array", cellDates: true });
+  }
+
   function readWorkbookFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: "array", cellDates: true });
-          resolve(workbook);
+          resolve(readWorkbookBuffer(e.target.result));
         } catch (err) {
           reject(err);
         }
@@ -454,6 +457,22 @@ const ExcelEngine = (() => {
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "18-02-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "PR No. 89/2024",
         "Merge PS Names": "Amadalavalasa"
+      },
+      {
+        "S.No": "7",
+        "Police Station": "Narasannapeta PS",
+        "FIR NO": "45/2022",
+        "ACTS & SEC": "U/s 420, 406 IPC",
+        "FIR DT": "15-08-2022",
+        "Year": "2022",
+        "Crime Head": "Cheating",
+        "Act Type": "IPC",
+        "Gravity Type": "Grave",
+        "Old Reason for UI": "Pending Audit Report",
+        "Reason for UI": "Pending Documents",
+        "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "12-03-2026",
+        "Any Remarks (PR No. CC No, Refered C. No)": "Audit statement awaited from cooperative dept",
+        "Merge PS Names": "Narasannapeta"
       }
     ];
     return {
@@ -466,10 +485,12 @@ const ExcelEngine = (() => {
 
   return {
     STANDARD_COLUMNS,
+    readWorkbookBuffer,
     readWorkbookFile,
     parseWorksheet,
     detectFieldMap,
     classifyStatus,
+    parseFlexibleDate,
     getAgeMonths,
     formatTimestampNow,
     exportToExcel,

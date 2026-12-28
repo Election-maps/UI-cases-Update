@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  const ADMIN_PASSWORD = "Admin123";
+
   const QUICK_STATUSES = [
     "Under Investigation",
     "FSL",
@@ -26,9 +28,11 @@
     filters: {
       search: "",
       ps: "",
-      status: "",
       year: "",
       crimeHead: "",
+      status: "",
+      age: "",
+      modifiedOnly: false,
       kpiMode: "all"
     },
     sort: { column: "", dir: null },
@@ -38,6 +42,8 @@
     undoStack: [],
     activeDrawerRowId: null,
     isCreatingNew: false,
+    adminUnlocked: false,
+    pendingUnlockCallback: null,
     pendingWorkbook: null,
     pendingFileName: ""
   };
@@ -67,12 +73,18 @@
     kpiFilteredNote: document.getElementById("kpiFilteredNote"),
     searchInput: document.getElementById("searchInput"),
     filterPS: document.getElementById("filterPS"),
+    filterYear: document.getElementById("filterYear"),
+    filterCrimeHead: document.getElementById("filterCrimeHead"),
+    filterStatus: document.getElementById("filterStatus"),
+    filterAge: document.getElementById("filterAge"),
+    filterModifiedOnly: document.getElementById("filterModifiedOnly"),
     btnResetFilters: document.getElementById("btnResetFilters"),
     btnAddCase: document.getElementById("btnAddCase"),
     btnAddColumn: document.getElementById("btnAddColumn"),
     btnManageColumns: document.getElementById("btnManageColumns"),
     visibleColCount: document.getElementById("visibleColCount"),
     btnUndo: document.getElementById("btnUndo"),
+    btnAdminLock: document.getElementById("btnAdminLock"),
     bulkBar: document.getElementById("bulkBar"),
     selectedCount: document.getElementById("selectedCount"),
     bulkFieldSelect: document.getElementById("bulkFieldSelect"),
@@ -123,6 +135,12 @@
     utilityModalBody: document.getElementById("utilityModalBody"),
     utilityModalFooter: document.getElementById("utilityModalFooter"),
     btnCloseUtilityModal: document.getElementById("btnCloseUtilityModal"),
+    passwordModalBackdrop: document.getElementById("passwordModalBackdrop"),
+    passwordModalForm: document.getElementById("passwordModalForm"),
+    adminPasswordInput: document.getElementById("adminPasswordInput"),
+    passwordErrorMsg: document.getElementById("passwordErrorMsg"),
+    btnClosePasswordModal: document.getElementById("btnClosePasswordModal"),
+    btnCancelPassword: document.getElementById("btnCancelPassword"),
     toastContainer: document.getElementById("toastContainer")
   };
 
@@ -295,18 +313,78 @@
     renderAll();
   }
 
+  function isBefore2023(row) {
+    const fm = state.fieldMap;
+    const d = row.data;
+    if (fm.year && d[fm.year]) {
+      const yr = parseInt(String(d[fm.year]).trim(), 10);
+      if (!isNaN(yr) && yr > 1900) return yr < 2023;
+    }
+    if (fm.date && d[fm.date]) {
+      const dt = ExcelEngine.parseFlexibleDate(d[fm.date]);
+      if (dt) return dt.getFullYear() < 2023;
+    }
+    return false;
+  }
+
+  function isProtectedColumn(colName) {
+    const idx = state.columns.indexOf(colName);
+    const oldIdx = state.columns.findIndex((c) => /^\s*old\s*reason/i.test(c));
+    if (oldIdx !== -1 && idx !== -1) {
+      return idx <= oldIdx;
+    }
+    return /^(s\.?no|sl\.?no|police\s*station|fir\s*no|cr\.?\s*no|acts|fir\s*dt|year|crime\s*head|act\s*type|gravity\s*type|old\s*reason)/i.test(colName);
+  }
+
+  function updateLockUI() {
+    if (!el.btnAdminLock) return;
+    if (state.adminUnlocked) {
+      el.btnAdminLock.textContent = "🔓 Admin Unlocked (Lock)";
+      el.btnAdminLock.classList.add("is-unlocked");
+    } else {
+      el.btnAdminLock.textContent = "🔒 Protected Columns Locked";
+      el.btnAdminLock.classList.remove("is-unlocked");
+    }
+  }
+
+  function requireAdminUnlock(onSuccess) {
+    if (state.adminUnlocked) {
+      onSuccess();
+      return;
+    }
+    state.pendingUnlockCallback = onSuccess;
+    el.adminPasswordInput.value = "";
+    el.passwordErrorMsg.classList.add("hidden");
+    el.passwordModalBackdrop.classList.remove("hidden");
+    setTimeout(() => el.adminPasswordInput.focus(), 40);
+  }
+
+  function closePasswordModal() {
+    el.passwordModalBackdrop.classList.add("hidden");
+    el.adminPasswordInput.value = "";
+    el.passwordErrorMsg.classList.add("hidden");
+    state.pendingUnlockCallback = null;
+  }
+
   function resetFiltersState() {
     state.filters = {
       search: "",
       ps: "",
-      status: "",
       year: "",
       crimeHead: "",
+      status: "",
+      age: "",
+      modifiedOnly: false,
       kpiMode: "all"
     };
     state.sort = { column: "", dir: null };
     el.searchInput.value = "";
     el.filterPS.value = "";
+    el.filterYear.value = "";
+    el.filterCrimeHead.value = "";
+    el.filterStatus.value = "";
+    el.filterAge.value = "";
+    el.filterModifiedOnly.checked = false;
   }
 
   function getFilteredRows() {
@@ -316,6 +394,7 @@
     let result = state.rows.filter((row) => {
       const d = row.data;
 
+      if (state.filters.modifiedOnly && !row.modified) return false;
       if (state.filters.kpiMode === "modified" && !row.modified) return false;
 
       if (state.filters.kpiMode === "pending") {
@@ -327,28 +406,32 @@
       } else if (state.filters.kpiMode === "overdue") {
         const st = fm.status ? d[fm.status] : "";
         if (ExcelEngine.classifyStatus(st) === "disposed") return false;
-        const months = fm.date ? ExcelEngine.getAgeMonths(d[fm.date]) : null;
-        if (months === null || months <= 6) return false;
+        if (!isBefore2023(row)) return false;
       }
 
       if (state.filters.ps && fm.ps && d[fm.ps] !== state.filters.ps) return false;
-      if (state.filters.status && fm.status && d[fm.status] !== state.filters.status) return false;
       if (state.filters.year && fm.year && d[fm.year] !== state.filters.year) return false;
       if (state.filters.crimeHead && fm.crimeHead && d[fm.crimeHead] !== state.filters.crimeHead) return false;
+      if (state.filters.status && fm.status && d[fm.status] !== state.filters.status) return false;
+
+      if (state.filters.age && fm.date) {
+        const m = ExcelEngine.getAgeMonths(d[fm.date]);
+        if (m === null) return false;
+        if (state.filters.age === "0-3m" && m > 3) return false;
+        if (state.filters.age === "3-6m" && (m <= 3 || m > 6)) return false;
+        if (state.filters.age === "6-12m" && (m <= 6 || m > 12)) return false;
+        if (state.filters.age === "12m+" && m <= 12) return false;
+      }
 
       if (q) {
-        if (fm.crNo) {
-          if (!String(d[fm.crNo] || "").toLowerCase().includes(q)) return false;
-        } else {
-          let matched = false;
-          for (const col of state.columns) {
-            if (String(d[col] || "").toLowerCase().includes(q)) {
-              matched = true;
-              break;
-            }
+        let matched = false;
+        for (const col of state.columns) {
+          if (String(d[col] || "").toLowerCase().includes(q)) {
+            matched = true;
+            break;
           }
-          if (!matched) return false;
         }
+        if (!matched) return false;
       }
 
       return true;
@@ -389,6 +472,7 @@
     el.datasetMeta.textContent = `${state.fileName} (${state.sheetName}) • ${state.rows.length} cases • ${modifiedTotal} updated`;
 
     populateFilterDropdowns();
+    updateLockUI();
     const filtered = getFilteredRows();
     updateKPIs(filtered.length);
     renderBulkBar();
@@ -422,6 +506,10 @@
     };
 
     fillSelect(el.filterPS, fm.ps, "All Police Stations", state.filters.ps);
+    fillSelect(el.filterYear, fm.year, "All Years", state.filters.year);
+    fillSelect(el.filterCrimeHead, fm.crimeHead, "All Crime Heads", state.filters.crimeHead);
+    fillSelect(el.filterStatus, fm.status, "All Reasons for UI", state.filters.status);
+    el.filterAge.disabled = !fm.date;
 
     // Populate bulk field select
     const prevBulk = el.bulkFieldSelect.value;
@@ -454,8 +542,7 @@
         disposed++;
       } else {
         pending++;
-        const months = fm.date ? ExcelEngine.getAgeMonths(r.data[fm.date]) : null;
-        if (months !== null && months > 6) overdue++;
+        if (isBefore2023(r)) overdue++;
       }
     }
 
@@ -581,9 +668,12 @@
         // Data cells
         for (const col of visibleCols) {
           const td = document.createElement("td");
-          td.className = "cell-editable";
+          const isLockedCol = isProtectedColumn(col) && !state.adminUnlocked;
+          td.className = isLockedCol ? "cell-editable cell-protected" : "cell-editable";
           if (row.modifiedFields.includes(col)) td.classList.add("cell-changed");
-          td.title = "Click to edit inline";
+          td.title = isLockedCol
+            ? "Protected column (Admin password required to edit)"
+            : "Click to edit inline";
 
           const val = row.data[col] ?? "";
           if (col === fm.status && val) {
@@ -598,6 +688,13 @@
 
           td.addEventListener("click", (e) => {
             if (e.target.tagName === "INPUT") return;
+            if (isProtectedColumn(col) && !state.adminUnlocked) {
+              requireAdminUnlock(() => {
+                renderTable(getFilteredRows());
+                showToast("Protected columns unlocked", "success");
+              });
+              return;
+            }
             startInlineEdit(td, row, col);
           });
 
@@ -718,6 +815,11 @@
   function revertRow(rowId) {
     const row = state.rows.find((r) => r.id === rowId);
     if (!row || !row.modified) return;
+    const hasProtectedMod = row.modifiedFields.some((f) => isProtectedColumn(f));
+    if (hasProtectedMod && !state.adminUnlocked) {
+      requireAdminUnlock(() => revertRow(rowId));
+      return;
+    }
     pushUndo();
     row.data = { ...row.original };
     row.modified = false;
@@ -739,6 +841,11 @@
       return;
     }
     if (state.selectedIds.size === 0) return;
+
+    if (isProtectedColumn(field) && !state.adminUnlocked) {
+      requireAdminUnlock(() => applyBulkUpdate());
+      return;
+    }
 
     pushUndo();
     const tsCol = state.fieldMap.updatedAt;
@@ -765,6 +872,10 @@
 
   function bulkDeleteSelected() {
     if (state.selectedIds.size === 0) return;
+    if (!state.adminUnlocked) {
+      requireAdminUnlock(() => bulkDeleteSelected());
+      return;
+    }
     if (!confirm(`Delete ${state.selectedIds.size} selected case(s)? You can Undo if needed.`)) return;
     pushUndo();
     state.rows = state.rows.filter((r) => !state.selectedIds.has(r.id));
@@ -794,6 +905,10 @@
   }
 
   function openDrawerForNewCase() {
+    if (!state.adminUnlocked) {
+      requireAdminUnlock(() => openDrawerForNewCase());
+      return;
+    }
     state.isCreatingNew = true;
     state.activeDrawerRowId = null;
     el.drawerTitle.textContent = "Add New UI Case";
@@ -840,9 +955,17 @@
       const group = document.createElement("div");
       group.className = "form-group";
 
+      const isLockedCol = !state.isCreatingNew && isProtectedColumn(col) && !state.adminUnlocked;
+
       const label = document.createElement("label");
       label.className = "field-label";
       label.textContent = col;
+      if (isLockedCol) {
+        const badge = document.createElement("span");
+        badge.className = "field-lock-badge";
+        badge.textContent = "🔒 Protected";
+        label.appendChild(badge);
+      }
       group.appendChild(label);
 
       const isLong = /remark|reason|section|accused|detail|note|action/i.test(col) || String(data[col] || "").length > 75;
@@ -852,6 +975,19 @@
       input.value = data[col] ?? "";
       input.setAttribute("data-col", col);
       if (col === statusCol) input.setAttribute("list", "statusSuggestions");
+      if (isLockedCol) {
+        input.readOnly = true;
+        input.title = "Click to unlock with Admin password";
+        input.addEventListener("click", () => {
+          const snapshot = collectDrawerFormData();
+          requireAdminUnlock(() => {
+            renderDrawerForm(snapshot);
+            updateLockUI();
+            renderTable(getFilteredRows());
+            showToast("Protected columns unlocked", "success");
+          });
+        });
+      }
 
       group.appendChild(input);
       el.drawerForm.appendChild(group);
@@ -885,7 +1021,13 @@
       return;
     }
 
-    updateRowFields(state.activeDrawerRowId, formData);
+    const patch = {};
+    for (const [col, val] of Object.entries(formData)) {
+      if (!isProtectedColumn(col) || state.adminUnlocked) {
+        patch[col] = val;
+      }
+    }
+    updateRowFields(state.activeDrawerRowId, patch);
     showToast("Case updated", "success");
     if (goNext) {
       navigateDrawer(1);
@@ -1005,6 +1147,11 @@
   // Export Logic
   function handleExport(mode) {
     el.exportDropdown.classList.add("hidden");
+    if (mode === "template") {
+      ExcelEngine.downloadBlankTemplate();
+      showToast("Downloaded UI_Cases_Template.xlsx", "success");
+      return;
+    }
     if (state.rows.length === 0) return;
 
     const baseName = (state.fileName || "UI_Cases").replace(/\.(xlsx|xls|csv)$/i, "");
@@ -1103,6 +1250,7 @@
       buildPanel("Reason for UI Breakdown (click to filter)", countBy(fm.status), (val) => {
         if (val !== "(Blank)" && fm.status) {
           state.filters.status = val;
+          el.filterStatus.value = val;
           state.page = 1;
           el.summaryModalBackdrop.classList.add("hidden");
           renderAll();
@@ -1127,6 +1275,7 @@
         buildPanel("Year Breakdown (click to filter)", countBy(fm.year), (val) => {
           if (val !== "(Blank)") {
             state.filters.year = val;
+            el.filterYear.value = val;
             state.page = 1;
             el.summaryModalBackdrop.classList.add("hidden");
             renderAll();
@@ -1140,6 +1289,7 @@
         buildPanel("Crime Head Breakdown (click to filter)", countBy(fm.crimeHead), (val) => {
           if (val !== "(Blank)") {
             state.filters.crimeHead = val;
+            el.filterCrimeHead.value = val;
             state.page = 1;
             el.summaryModalBackdrop.classList.add("hidden");
             renderAll();
@@ -1335,6 +1485,31 @@
       state.page = 1;
       renderTable(getFilteredRows());
     });
+    el.filterYear.addEventListener("change", () => {
+      state.filters.year = el.filterYear.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterCrimeHead.addEventListener("change", () => {
+      state.filters.crimeHead = el.filterCrimeHead.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterStatus.addEventListener("change", () => {
+      state.filters.status = el.filterStatus.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterAge.addEventListener("change", () => {
+      state.filters.age = el.filterAge.value;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
+    el.filterModifiedOnly.addEventListener("change", () => {
+      state.filters.modifiedOnly = el.filterModifiedOnly.checked;
+      state.page = 1;
+      renderTable(getFilteredRows());
+    });
     el.btnResetFilters.addEventListener("click", () => {
       resetFiltersState();
       state.page = 1;
@@ -1398,6 +1573,66 @@
 
     // Utility Modal
     el.btnCloseUtilityModal.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
+
+    // Admin Lock & Password Modal
+    el.btnAdminLock.addEventListener("click", () => {
+      if (state.adminUnlocked) {
+        state.adminUnlocked = false;
+        updateLockUI();
+        renderTable(getFilteredRows());
+        showToast("Protected columns locked");
+      } else {
+        requireAdminUnlock(() => {
+          updateLockUI();
+          renderTable(getFilteredRows());
+          showToast("Protected columns unlocked", "success");
+        });
+      }
+    });
+    el.btnClosePasswordModal.addEventListener("click", closePasswordModal);
+    el.btnCancelPassword.addEventListener("click", closePasswordModal);
+    el.passwordModalForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (el.adminPasswordInput.value === ADMIN_PASSWORD) {
+        const cb = state.pendingUnlockCallback;
+        state.adminUnlocked = true;
+        closePasswordModal();
+        updateLockUI();
+        if (cb) cb();
+      } else {
+        el.passwordErrorMsg.classList.remove("hidden");
+        el.adminPasswordInput.select();
+      }
+    });
+  }
+
+  async function tryAutoLoadRepoExcel() {
+    const candidates = ["ui_cases.xlsx", "data/ui_cases.xlsx"];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) continue;
+        const buf = await res.arrayBuffer();
+        const wb = ExcelEngine.readWorkbookBuffer(buf);
+        if (wb.SheetNames && wb.SheetNames.length > 0) {
+          const sheetName = wb.SheetNames[0];
+          const parsed = ExcelEngine.parseWorksheet(wb, sheetName);
+          if (parsed.columns.length > 0) {
+            loadDataset({
+              fileName: url.split("/").pop(),
+              sheetName,
+              columns: parsed.columns,
+              rows: parsed.rows,
+              mode: "replace"
+            });
+            return true;
+          }
+        }
+      } catch {
+        // Ignore if not present
+      }
+    }
+    return false;
   }
 
   async function init() {
@@ -1413,9 +1648,22 @@
       state.rows = saved.rows || [];
       state.fieldMap = ExcelEngine.detectFieldMap(state.columns);
       renderAll();
-    } else {
-      renderAll();
+      return;
     }
+
+    const loadedFromRepo = await tryAutoLoadRepoExcel();
+    if (!loadedFromRepo) {
+      const demo = ExcelEngine.getDemoDataset();
+      loadDataset({
+        fileName: demo.fileName,
+        sheetName: demo.sheetName,
+        columns: demo.columns,
+        rows: demo.rows,
+        mode: "replace"
+      });
+    }
+    state.undoStack = [];
+    el.btnUndo.disabled = true;
   }
 
   init();
