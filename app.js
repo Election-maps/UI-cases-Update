@@ -961,10 +961,11 @@
       label.className = "field-label";
       label.textContent = col;
       if (isLockedCol) {
-        const badge = document.createElement("span");
-        badge.className = "field-lock-badge";
-        badge.textContent = "🔒 Protected";
-        label.appendChild(badge);
+        const star = document.createElement("span");
+        star.className = "field-lock-star";
+        star.title = "Protected field (Admin password required)";
+        star.textContent = " *";
+        label.appendChild(star);
       }
       group.appendChild(label);
 
