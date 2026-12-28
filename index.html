@@ -131,24 +131,24 @@
           <!-- KPI Strip -->
           <div class="kpi-grid" id="kpiGrid">
             <div class="kpi-card kpi-total" data-kpi-filter="all">
-              <span class="kpi-label">Total Cases</span>
+              <span class="kpi-label">Total UI Cases</span>
               <strong class="kpi-value" id="kpiTotal">0</strong>
               <span class="kpi-sub" id="kpiFilteredNote">All loaded rows</span>
             </div>
-            <div class="kpi-card kpi-pending" data-kpi-filter="pending">
-              <span class="kpi-label">Pending / UI</span>
+            <div class="kpi-card kpi-pending" data-kpi-filter="awaited">
+              <span class="kpi-label">SC/PRC/CC No. Awaited</span>
               <strong class="kpi-value" id="kpiPending">0</strong>
-              <span class="kpi-sub">Under Investigation</span>
+              <span class="kpi-sub">Awaiting SC/PRC/CC No.</span>
             </div>
-            <div class="kpi-card kpi-disposed" data-kpi-filter="disposed">
-              <span class="kpi-label">Charged / Disposed</span>
+            <div class="kpi-card kpi-disposed" data-kpi-filter="actual_ui">
+              <span class="kpi-label">Actual UI Cases</span>
               <strong class="kpi-value" id="kpiDisposed">0</strong>
-              <span class="kpi-sub">Charge / Police Disposal</span>
+              <span class="kpi-sub">Total minus Awaited</span>
             </div>
             <div class="kpi-card kpi-overdue" data-kpi-filter="overdue">
               <span class="kpi-label">Before 2023</span>
               <strong class="kpi-value" id="kpiOverdue">0</strong>
-              <span class="kpi-sub">Year &lt; 2023 (Pending)</span>
+              <span class="kpi-sub">Year &lt; 2023</span>
             </div>
             <div class="kpi-card kpi-modified" data-kpi-filter="modified">
               <span class="kpi-label">Updated in App</span>

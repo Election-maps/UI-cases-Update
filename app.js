@@ -429,19 +429,14 @@
       if (state.filters.modifiedOnly && !row.modified) return false;
       if (state.filters.kpiMode === "modified" && !row.modified) return false;
 
-      if (state.filters.kpiMode === "pending") {
-        const st = fm.status ? d[fm.status] : "";
-        if (ExcelEngine.classifyStatus(st) === "disposed") return false;
-      } else if (state.filters.kpiMode === "disposed") {
-        const st = fm.status ? d[fm.status] : "";
-        if (ExcelEngine.classifyStatus(st) !== "disposed") return false;
-      } else if (state.filters.kpiMode === "overdue") {
-        const st = fm.status ? d[fm.status] : "";
-        if (ExcelEngine.classifyStatus(st) === "disposed") return false;
-        if (!isBefore2023(row)) return false;
+      if (state.filters.kpiMode === "awaited") {
+        const st = fm.status ? String(d[fm.status] || "").trim().toLowerCase() : "";
+        if (st !== "sc/prc/cc no. awaited") return false;
       } else if (state.filters.kpiMode === "actual_ui") {
         const st = fm.status ? String(d[fm.status] || "").trim().toLowerCase() : "";
         if (st === "sc/prc/cc no. awaited") return false;
+      } else if (state.filters.kpiMode === "overdue") {
+        if (!isBefore2023(row)) return false;
       }
 
       if (state.filters.ps && fm.ps && d[fm.ps] !== state.filters.ps) return false;
@@ -819,8 +814,7 @@
           st.actual++;
           totActual++;
         }
-        const kind = ExcelEngine.classifyStatus(reasonVal);
-        if (kind !== "disposed" && isBefore2023(r)) {
+        if (isBefore2023(r)) {
           st.before2023++;
           totBefore2023++;
         }
@@ -1041,26 +1035,25 @@
 
   function updateKPIs(filteredCount) {
     const fm = state.fieldMap;
-    let pending = 0;
-    let disposed = 0;
+    let awaited = 0;
+    let actual = 0;
     let overdue = 0;
     let modified = 0;
 
     for (const r of state.rows) {
       if (r.modified) modified++;
-      const st = fm.status ? r.data[fm.status] : "";
-      const kind = ExcelEngine.classifyStatus(st);
-      if (kind === "disposed") {
-        disposed++;
+      const reasonVal = fm.status ? String(r.data[fm.status] || "").trim().toLowerCase() : "";
+      if (reasonVal === "sc/prc/cc no. awaited") {
+        awaited++;
       } else {
-        pending++;
-        if (isBefore2023(r)) overdue++;
+        actual++;
       }
+      if (isBefore2023(r)) overdue++;
     }
 
     el.kpiTotal.textContent = state.rows.length;
-    el.kpiPending.textContent = pending;
-    el.kpiDisposed.textContent = disposed;
+    el.kpiPending.textContent = awaited;
+    el.kpiDisposed.textContent = actual;
     el.kpiOverdue.textContent = overdue;
     el.kpiModified.textContent = modified;
     el.kpiFilteredNote.textContent = filteredCount === state.rows.length
