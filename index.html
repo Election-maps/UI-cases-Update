@@ -112,6 +112,7 @@
           <div class="view-tabs" role="tablist" aria-label="Workspace Views">
             <button type="button" class="view-tab active" data-view="dashboard" role="tab" aria-selected="true">Dashboard</button>
             <button type="button" class="view-tab" data-view="cases" role="tab" aria-selected="false">Cases List (<span id="tabCasesCount">0</span>)</button>
+            <button type="button" class="view-tab" data-view="reason-ps" role="tab" aria-selected="false">Reason-wise Pending (PS-wise)</button>
           </div>
         </div>
 
@@ -238,6 +239,35 @@
             </div>
           </div>
         </div>
+        </div>
+
+        <!-- Reason-wise Pending (PS-wise) Section -->
+        <div id="reasonPsSection" class="reason-ps-section hidden">
+          <div class="section-heading-row">
+            <div>
+              <h2 class="section-heading">Reason-wise Pending (Police Station-wise)</h2>
+              <span class="section-sub" id="reasonPsSub">Click any count to view matching cases</span>
+            </div>
+            <div class="reason-ps-controls">
+              <select id="reasonPsScope" class="filter-select" title="Filter pending scope">
+                <option value="pending">All Pending UI Cases</option>
+                <option value="before2023">Before 2023 Pending Only</option>
+              </select>
+              <label class="toggle-chip" title="Hide reasons with 0 pending cases">
+                <input type="checkbox" id="reasonPsHideZero" />
+                <span>Hide 0-count Reasons</span>
+              </label>
+              <button type="button" class="btn btn-success btn-sm" id="btnExportReasonPs">Export PS Report (.xlsx)</button>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="table-scroll matrix-scroll">
+              <table class="cases-table matrix-table" id="reasonPsTable">
+                <thead id="reasonPsHead"></thead>
+                <tbody id="reasonPsBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
     </main>

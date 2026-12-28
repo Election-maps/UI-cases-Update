@@ -86,6 +86,13 @@
     dashboardPanels: document.getElementById("dashboardPanels"),
     casesSection: document.getElementById("casesSection"),
     casesSectionSub: document.getElementById("casesSectionSub"),
+    reasonPsSection: document.getElementById("reasonPsSection"),
+    reasonPsSub: document.getElementById("reasonPsSub"),
+    reasonPsScope: document.getElementById("reasonPsScope"),
+    reasonPsHideZero: document.getElementById("reasonPsHideZero"),
+    btnExportReasonPs: document.getElementById("btnExportReasonPs"),
+    reasonPsHead: document.getElementById("reasonPsHead"),
+    reasonPsBody: document.getElementById("reasonPsBody"),
     kpiTotal: document.getElementById("kpiTotal"),
     kpiPending: document.getElementById("kpiPending"),
     kpiDisposed: document.getElementById("kpiDisposed"),
@@ -481,6 +488,7 @@
     const filtered = getFilteredRows();
     updateKPIs(filtered.length);
     renderDashboardPanels();
+    renderReasonPsMatrix();
     applyViewVisibility();
     el.tabCasesCount.textContent = filtered.length;
     el.casesSectionSub.textContent = filtered.length === state.rows.length
@@ -491,8 +499,9 @@
 
   function applyViewVisibility() {
     const view = state.activeView;
-    el.dashboardSection.classList.toggle("hidden", view === "cases");
-    el.casesSection.classList.toggle("hidden", view === "dashboard");
+    el.dashboardSection.classList.toggle("hidden", view !== "dashboard");
+    el.casesSection.classList.toggle("hidden", view !== "cases");
+    el.reasonPsSection.classList.toggle("hidden", view !== "reason-ps");
     document.querySelectorAll(".view-tab").forEach((btn) => {
       const active = btn.getAttribute("data-view") === view;
       btn.classList.toggle("active", active);
@@ -503,7 +512,249 @@
   function setActiveView(view) {
     state.activeView = view;
     applyViewVisibility();
-    renderDashboardPanels();
+    if (view === "dashboard") renderDashboardPanels();
+    if (view === "reason-ps") renderReasonPsMatrix();
+  }
+
+  function buildReasonPsMatrixData() {
+    const fm = state.fieldMap;
+    const scope = el.reasonPsScope ? el.reasonPsScope.value : "pending";
+    const hideZero = el.reasonPsHideZero ? el.reasonPsHideZero.checked : false;
+
+    const pendingRows = state.rows.filter((r) => {
+      const st = fm.status ? r.data[fm.status] : "";
+      if (ExcelEngine.classifyStatus(st) === "disposed") return false;
+      if (scope === "before2023" && !isBefore2023(r)) return false;
+      return true;
+    });
+
+    // Base pending reasons from the 19-list (excluding Charged / Referd), plus any custom pending reason in data
+    const pendingReasonList = QUICK_STATUSES.filter((s) => ExcelEngine.classifyStatus(s) !== "disposed");
+    const extraReasons = new Set();
+    let hasBlank = false;
+    for (const r of pendingRows) {
+      const val = fm.status ? String(r.data[fm.status] || "").trim() : "";
+      if (!val) {
+        hasBlank = true;
+      } else if (!pendingReasonList.includes(val)) {
+        extraReasons.add(val);
+      }
+    }
+    let reasonCols = [...pendingReasonList, ...extraReasons];
+    if (hasBlank) reasonCols.push("(Blank)");
+
+    const psMap = new Map();
+    for (const r of pendingRows) {
+      const ps = (fm.ps && String(r.data[fm.ps] || "").trim()) || "(Unspecified)";
+      const reason = (fm.status && String(r.data[fm.status] || "").trim()) || "(Blank)";
+      if (!psMap.has(ps)) psMap.set(ps, new Map());
+      const m = psMap.get(ps);
+      m.set(reason, (m.get(reason) || 0) + 1);
+    }
+
+    // Also include Police Stations with 0 pending (from full dataset) if scope is "pending"
+    if (fm.ps && scope === "pending") {
+      for (const r of state.rows) {
+        const ps = String(r.data[fm.ps] || "").trim();
+        if (ps && !psMap.has(ps)) psMap.set(ps, new Map());
+      }
+    }
+
+    const colTotals = new Map();
+    for (const rc of reasonCols) colTotals.set(rc, 0);
+    for (const m of psMap.values()) {
+      for (const [rc, cnt] of m.entries()) {
+        colTotals.set(rc, (colTotals.get(rc) || 0) + cnt);
+      }
+    }
+
+    if (hideZero) {
+      reasonCols = reasonCols.filter((rc) => (colTotals.get(rc) || 0) > 0);
+    }
+
+    const psEntries = [...psMap.entries()].sort((a, b) => {
+      const totA = [...a[1].values()].reduce((s, v) => s + v, 0);
+      const totB = [...b[1].values()].reduce((s, v) => s + v, 0);
+      if (totB !== totA) return totB - totA;
+      return a[0].localeCompare(b[0]);
+    });
+
+    return { pendingRows, reasonCols, psEntries, colTotals, scope };
+  }
+
+  function renderReasonPsMatrix() {
+    if (!el.reasonPsHead || !el.reasonPsBody || state.rows.length === 0) return;
+    const { pendingRows, reasonCols, psEntries, colTotals, scope } = buildReasonPsMatrixData();
+
+    el.reasonPsSub.textContent = `${pendingRows.length} ${scope === "before2023" ? "Before 2023 " : ""}pending cases across ${psEntries.length} Police Stations — click any count to view cases`;
+
+    el.reasonPsHead.innerHTML = "";
+    const htr = document.createElement("tr");
+
+    const thSno = document.createElement("th");
+    thSno.textContent = "S.No";
+    thSno.style.minWidth = "54px";
+    htr.appendChild(thSno);
+
+    const thPs = document.createElement("th");
+    thPs.className = "col-ps-sticky";
+    thPs.textContent = "Police Station";
+    htr.appendChild(thPs);
+
+    for (const rc of reasonCols) {
+      const th = document.createElement("th");
+      const inner = document.createElement("div");
+      inner.className = "th-inner";
+      inner.style.maxWidth = "135px";
+      inner.textContent = rc;
+      th.appendChild(inner);
+      htr.appendChild(th);
+    }
+
+    const thTot = document.createElement("th");
+    thTot.className = "col-total-sticky";
+    thTot.textContent = "Total Pending";
+    htr.appendChild(thTot);
+    el.reasonPsHead.appendChild(htr);
+
+    el.reasonPsBody.innerHTML = "";
+    if (psEntries.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = reasonCols.length + 3;
+      td.style.padding = "28px";
+      td.style.color = "var(--text-muted)";
+      td.textContent = "No pending UI cases found for this scope.";
+      tr.appendChild(td);
+      el.reasonPsBody.appendChild(tr);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    let grandTotal = 0;
+
+    psEntries.forEach(([ps, m], idx) => {
+      const tr = document.createElement("tr");
+      const tdSno = document.createElement("td");
+      tdSno.textContent = String(idx + 1);
+      tr.appendChild(tdSno);
+
+      const tdPs = document.createElement("td");
+      tdPs.className = "col-ps-sticky matrix-ps-link";
+      tdPs.textContent = ps;
+      tdPs.title = "Click to view all pending cases for this Police Station";
+      tdPs.addEventListener("click", () => {
+        resetFiltersState();
+        if (ps !== "(Unspecified)") {
+          state.filters.ps = ps;
+          el.filterPS.value = ps;
+        }
+        state.filters.kpiMode = scope === "before2023" ? "overdue" : "pending";
+        state.page = 1;
+        state.activeView = "cases";
+        renderAll();
+      });
+      tr.appendChild(tdPs);
+
+      let rowTotal = 0;
+      for (const rc of reasonCols) {
+        const cnt = m.get(rc) || 0;
+        rowTotal += cnt;
+        const td = document.createElement("td");
+        if (cnt > 0) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "matrix-count-btn";
+          btn.textContent = String(cnt);
+          btn.title = `${ps} — ${rc}: ${cnt} case(s)`;
+          btn.addEventListener("click", () => {
+            resetFiltersState();
+            if (ps !== "(Unspecified)") {
+              state.filters.ps = ps;
+              el.filterPS.value = ps;
+            }
+            if (rc !== "(Blank)") {
+              state.filters.status = rc;
+              el.filterStatus.value = rc;
+            }
+            if (scope === "before2023") {
+              state.filters.kpiMode = "overdue";
+            }
+            state.page = 1;
+            state.activeView = "cases";
+            renderAll();
+          });
+          td.appendChild(btn);
+        } else {
+          const span = document.createElement("span");
+          span.className = "matrix-zero";
+          span.textContent = "0";
+          td.appendChild(span);
+        }
+        tr.appendChild(td);
+      }
+
+      grandTotal += rowTotal;
+      const tdTot = document.createElement("td");
+      tdTot.className = "col-total-sticky";
+      tdTot.textContent = String(rowTotal);
+      tr.appendChild(tdTot);
+      frag.appendChild(tr);
+    });
+
+    // Grand Total row
+    const totTr = document.createElement("tr");
+    totTr.className = "matrix-total-row";
+    const tSno = document.createElement("td");
+    tSno.textContent = "";
+    const tPs = document.createElement("td");
+    tPs.className = "col-ps-sticky";
+    tPs.textContent = "Grand Total";
+    totTr.append(tSno, tPs);
+
+    for (const rc of reasonCols) {
+      const td = document.createElement("td");
+      td.textContent = String(colTotals.get(rc) || 0);
+      totTr.appendChild(td);
+    }
+    const tGrand = document.createElement("td");
+    tGrand.className = "col-total-sticky";
+    tGrand.textContent = String(grandTotal);
+    totTr.appendChild(tGrand);
+    frag.appendChild(totTr);
+
+    el.reasonPsBody.appendChild(frag);
+  }
+
+  function exportReasonPsMatrix() {
+    if (state.rows.length === 0) return;
+    const { reasonCols, psEntries, colTotals, scope } = buildReasonPsMatrixData();
+    const headers = ["S.No", "Police Station", ...reasonCols, "Total Pending"];
+    const aoaRows = [];
+    let grandTotal = 0;
+
+    psEntries.forEach(([ps, m], idx) => {
+      let rowTot = 0;
+      const counts = reasonCols.map((rc) => {
+        const c = m.get(rc) || 0;
+        rowTot += c;
+        return c;
+      });
+      grandTotal += rowTot;
+      aoaRows.push([idx + 1, ps, ...counts, rowTot]);
+    });
+
+    aoaRows.push(["", "Grand Total", ...reasonCols.map((rc) => colTotals.get(rc) || 0), grandTotal]);
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const prefix = scope === "before2023" ? "Reason_Wise_Before2023_PS" : "Reason_Wise_Pending_PS";
+    ExcelEngine.exportMatrixToExcel({
+      fileName: `${prefix}_${dateTag}.xlsx`,
+      sheetName: "Reason Wise PS",
+      headers,
+      aoaRows
+    });
+    showToast("Exported Reason-wise Pending (PS-wise) report", "success");
   }
 
   function renderDashboardPanels() {
@@ -1625,6 +1876,10 @@
         setActiveView(tab.getAttribute("data-view"));
       });
     });
+
+    el.reasonPsScope.addEventListener("change", renderReasonPsMatrix);
+    el.reasonPsHideZero.addEventListener("change", renderReasonPsMatrix);
+    el.btnExportReasonPs.addEventListener("click", exportReasonPsMatrix);
 
     // KPI Click Filter
     document.querySelectorAll("[data-kpi-filter]").forEach((card) => {

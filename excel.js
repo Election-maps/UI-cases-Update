@@ -273,6 +273,19 @@ const ExcelEngine = (() => {
     XLSX.writeFile(wb, fileName);
   }
 
+  function exportMatrixToExcel({ fileName, sheetName, headers, aoaRows }) {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...aoaRows]);
+    ws["!cols"] = headers.map((h, idx) => {
+      if (idx === 0) return { wch: 8 };
+      if (idx === 1) return { wch: 26 };
+      return { wch: Math.min(Math.max(String(h).length > 16 ? 18 : String(h).length + 3, 12), 22) };
+    });
+    applyHeaderWrapStyle(ws, headers.length);
+    XLSX.utils.book_append_sheet(wb, ws, (sheetName || "Reason Wise PS").slice(0, 31));
+    XLSX.writeFile(wb, fileName);
+  }
+
   function buildSummarySheetRows(rows, fieldMap) {
     const out = [
       ["UI CASES SUMMARY REPORT", "", "", ""],
@@ -493,6 +506,7 @@ const ExcelEngine = (() => {
     getAgeMonths,
     formatTimestampNow,
     exportToExcel,
+    exportMatrixToExcel,
     exportToCSV,
     downloadBlankTemplate,
     getDemoDataset
