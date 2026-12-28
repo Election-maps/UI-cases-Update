@@ -2116,11 +2116,28 @@
       }
     }
 
-    // 2. Fallback: check raw Excel file committed in repo
+    // 2. Fallback: check raw Excel file committed in repo (exact names or any .xlsx/.xls/.csv in repo root)
     const excelCandidates = ["ui_cases.xlsx", "data/ui_cases.xlsx"];
+    try {
+      const dirRes = await fetch(`https://api.github.com/repos/Election-maps/UI-cases-Update/contents?ref=main&t=${bust}`, { cache: "no-store" });
+      if (dirRes.ok) {
+        const items = await dirRes.json();
+        if (Array.isArray(items)) {
+          for (const item of items) {
+            if (item && item.type === "file" && /\.(xlsx|xls|csv)$/i.test(item.name) && !excelCandidates.includes(item.path)) {
+              excelCandidates.push(item.path);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore API errors
+    }
+
     for (const url of excelCandidates) {
       try {
-        const res = await fetch(`${url}?t=${bust}`, { cache: "no-store" });
+        const encodedUrl = url.split("/").map(encodeURIComponent).join("/");
+        const res = await fetch(`${encodedUrl}?t=${bust}`, { cache: "no-store" });
         if (!res.ok) continue;
         const buf = await res.arrayBuffer();
         const wb = ExcelEngine.readWorkbookBuffer(buf);
@@ -2133,7 +2150,7 @@
               sheetName,
               columns: parsed.columns,
               rows: parsed.rows,
-              publishedAt: res.headers.get("last-modified") || "repo-excel"
+              publishedAt: res.headers.get("last-modified") || url
             };
           }
         }
