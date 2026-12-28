@@ -1152,58 +1152,21 @@
         const tr = document.createElement("tr");
         if (row.modified) tr.classList.add("is-modified");
 
-        // Data cells
+        // Data cells (read-only display; changes happen via Update drawer)
         for (const col of visibleCols) {
           const td = document.createElement("td");
-          const isLockedCol = isProtectedColumn(col) && !state.adminUnlocked;
-          td.className = isLockedCol ? "cell-editable cell-protected" : "cell-editable";
           if (row.modifiedFields.includes(col)) td.classList.add("cell-changed");
-          td.title = isLockedCol
-            ? "Protected column (Admin password required to edit)"
-            : "Click to edit inline";
 
           const val = row.data[col] ?? "";
-          if (col === fm.status) {
+          if (col === fm.status && val) {
+            const pill = document.createElement("span");
             const kind = ExcelEngine.classifyStatus(val);
-            const sel = document.createElement("select");
-            sel.className = `cell-reason-select status-${kind}`;
-            sel.title = "Select Reason for UI";
-
-            if (!val) {
-              const blankOpt = document.createElement("option");
-              blankOpt.value = "";
-              blankOpt.textContent = "-- Select --";
-              sel.appendChild(blankOpt);
-            }
-
-            for (const optVal of getReasonDropdownOptions(val)) {
-              const opt = document.createElement("option");
-              opt.value = optVal;
-              opt.textContent = optVal;
-              sel.appendChild(opt);
-            }
-
-            sel.value = val;
-            sel.addEventListener("change", () => {
-              updateRowFields(row.id, { [col]: sel.value });
-            });
-            td.appendChild(sel);
+            pill.className = `status-pill status-${kind}`;
+            pill.textContent = val;
+            td.appendChild(pill);
           } else {
             td.textContent = val;
           }
-
-          td.addEventListener("click", (e) => {
-            if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-            if (isProtectedColumn(col) && !state.adminUnlocked) {
-              requireAdminUnlock(() => {
-                renderTable(getFilteredRows());
-                showToast("Protected columns unlocked", "success");
-              });
-              return;
-            }
-            if (col === fm.status) return;
-            startInlineEdit(td, row, col);
-          });
 
           tr.appendChild(td);
         }
@@ -1314,107 +1277,6 @@
     wrap.append(textInput, pickerBtn);
 
     return { wrap, textInput, picker };
-  }
-
-  function startInlineEdit(td, row, col) {
-    if (td.querySelector("input")) return;
-    const prevVal = row.data[col] ?? "";
-
-    if (isStrictDateColumn(col)) {
-      const { wrap, textInput, picker } = createDateInputControl(prevVal, { colName: null, isInline: true });
-      td.innerHTML = "";
-      td.appendChild(wrap);
-      textInput.focus();
-      textInput.select();
-
-      let finished = false;
-      let interactingWithPicker = false;
-      picker.addEventListener("pointerdown", () => {
-        interactingWithPicker = true;
-      });
-      picker.addEventListener("blur", () => {
-        interactingWithPicker = false;
-      });
-      const commitDate = (save) => {
-        if (finished) return;
-        finished = true;
-        const raw = textInput.value.trim();
-        if (!save) {
-          renderTable(getFilteredRows());
-          return;
-        }
-        const norm = ExcelEngine.normalizeToDDMMYYYY(raw);
-        if (norm === null) {
-          showToast("Enter valid date in DD-MM-YYYY format (e.g. 20-01-2026)", "error");
-          renderTable(getFilteredRows());
-          return;
-        }
-        if (norm !== prevVal) {
-          updateRowFields(row.id, { [col]: norm });
-        } else {
-          renderTable(getFilteredRows());
-        }
-      };
-
-      picker.addEventListener("change", () => {
-        interactingWithPicker = false;
-        commitDate(true);
-      });
-      textInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commitDate(true);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          commitDate(false);
-        }
-      });
-      wrap.addEventListener("focusout", (e) => {
-        if (interactingWithPicker || (e.relatedTarget && wrap.contains(e.relatedTarget))) return;
-        setTimeout(() => {
-          if (!finished && !interactingWithPicker && (!document.activeElement || !wrap.contains(document.activeElement))) {
-            commitDate(true);
-          }
-        }, 160);
-      });
-      return;
-    }
-
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "inline-editor";
-    input.value = prevVal;
-    if (col === state.fieldMap.status) {
-      input.setAttribute("list", "statusSuggestions");
-    }
-
-    td.innerHTML = "";
-    td.appendChild(input);
-    input.focus();
-    input.select();
-
-    let finished = false;
-    const commit = (save) => {
-      if (finished) return;
-      finished = true;
-      const nextVal = input.value.trim();
-      if (save && nextVal !== prevVal) {
-        updateRowFields(row.id, { [col]: nextVal });
-      } else {
-        renderTable(getFilteredRows());
-      }
-    };
-
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commit(true);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        commit(false);
-      }
-    });
-    input.addEventListener("blur", () => commit(true));
   }
 
   function updateRowFields(rowId, patch, recordUndo = true) {

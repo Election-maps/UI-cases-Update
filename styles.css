@@ -995,23 +995,9 @@ html, body {
   background: var(--surface-alt);
 }
 
-.cell-editable {
-  cursor: text;
-  position: relative;
-  border-radius: 4px;
-}
-.cell-editable:hover {
-  outline: 1px dashed var(--primary);
-}
 .cell-changed {
   font-weight: 600;
   color: var(--primary);
-}
-.cell-protected {
-  cursor: not-allowed;
-}
-.cell-protected:hover {
-  outline: 1px dashed var(--warning);
 }
 
 .field-lock-star {
@@ -1102,23 +1088,6 @@ html, body {
   font-size: 11.5px;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.cell-reason-select {
-  width: 100%;
-  min-width: 145px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  font-size: 12px;
-  font-weight: 700;
-  font-family: inherit;
-  cursor: pointer;
-}
-.cell-reason-select option {
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 600;
 }
 .status-pending {
   background: var(--warning-soft);
