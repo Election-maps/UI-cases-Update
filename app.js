@@ -520,14 +520,12 @@
     const hideZero = el.reasonPsHideZero ? el.reasonPsHideZero.checked : false;
 
     const pendingRows = state.rows.filter((r) => {
-      const st = fm.status ? r.data[fm.status] : "";
-      if (ExcelEngine.classifyStatus(st) === "disposed") return false;
       if (scope === "before2023" && !isBefore2023(r)) return false;
       return true;
     });
 
-    // Base pending reasons from the 19-list (excluding Charged / Referd), plus any custom pending reason in data
-    const pendingReasonList = QUICK_STATUSES.filter((s) => ExcelEngine.classifyStatus(s) !== "disposed");
+    // Include all 19 Reason for UI options plus any extra reason values present in the sheet
+    const pendingReasonList = [...QUICK_STATUSES];
     const extraReasons = new Set();
     let hasBlank = false;
     for (const r of pendingRows) {
@@ -647,7 +645,7 @@
           state.filters.ps = ps;
           el.filterPS.value = ps;
         }
-        state.filters.kpiMode = scope === "before2023" ? "overdue" : "pending";
+        state.filters.kpiMode = scope === "before2023" ? "overdue" : "all";
         state.page = 1;
         state.activeView = "cases";
         renderAll();
