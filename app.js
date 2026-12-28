@@ -2239,10 +2239,11 @@
 
   async function tryFetchPublishedDataset() {
     const bust = Date.now();
-    // 1. Check published JSON from Admin
-    try {
-      const res = await fetch(`${GH_DATA_PATH}?t=${bust}`, { cache: "no-store" });
-      if (res.ok) {
+    // 1. Check published JSON from Admin (data/ui_cases.json or root ui_cases.json)
+    for (const jsonUrl of [GH_DATA_PATH, "ui_cases.json"]) {
+      try {
+        const res = await fetch(`${jsonUrl}?t=${bust}`, { cache: "no-store" });
+        if (!res.ok) continue;
         const json = await res.json();
         if (json && Array.isArray(json.columns) && json.columns.length > 0 && Array.isArray(json.rows)) {
           return {
@@ -2253,9 +2254,9 @@
             publishedAt: json.publishedAt || ""
           };
         }
+      } catch {
+        // Ignore if not published yet
       }
-    } catch {
-      // Ignore if not published yet
     }
 
     // 2. Fallback: check raw Excel file committed in repo
