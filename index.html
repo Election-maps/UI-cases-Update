@@ -107,34 +107,56 @@
 
       <!-- Active Workspace (shown when data is loaded) -->
       <section class="workspace hidden" id="workspace">
-        <!-- KPI Strip -->
-        <div class="kpi-grid" id="kpiGrid">
-          <div class="kpi-card kpi-total" data-kpi-filter="all">
-            <span class="kpi-label">Total Cases</span>
-            <strong class="kpi-value" id="kpiTotal">0</strong>
-            <span class="kpi-sub" id="kpiFilteredNote">All loaded rows</span>
-          </div>
-          <div class="kpi-card kpi-pending" data-kpi-filter="pending">
-            <span class="kpi-label">Pending / UI</span>
-            <strong class="kpi-value" id="kpiPending">0</strong>
-            <span class="kpi-sub">Under Investigation</span>
-          </div>
-          <div class="kpi-card kpi-disposed" data-kpi-filter="disposed">
-            <span class="kpi-label">Charged / Disposed</span>
-            <strong class="kpi-value" id="kpiDisposed">0</strong>
-            <span class="kpi-sub">Charge / Police Disposal</span>
-          </div>
-          <div class="kpi-card kpi-overdue" data-kpi-filter="overdue">
-            <span class="kpi-label">Before 2023</span>
-            <strong class="kpi-value" id="kpiOverdue">0</strong>
-            <span class="kpi-sub">Year &lt; 2023 (Pending)</span>
-          </div>
-          <div class="kpi-card kpi-modified" data-kpi-filter="modified">
-            <span class="kpi-label">Updated in App</span>
-            <strong class="kpi-value" id="kpiModified">0</strong>
-            <span class="kpi-sub">Ready to export</span>
+        <!-- Navigation Tabs -->
+        <div class="view-tabs-bar">
+          <div class="view-tabs" role="tablist" aria-label="Workspace Views">
+            <button type="button" class="view-tab active" data-view="both" role="tab" aria-selected="true">Dashboard &amp; Cases</button>
+            <button type="button" class="view-tab" data-view="dashboard" role="tab" aria-selected="false">Dashboard</button>
+            <button type="button" class="view-tab" data-view="cases" role="tab" aria-selected="false">Cases List (<span id="tabCasesCount">0</span>)</button>
           </div>
         </div>
+
+        <!-- Dashboard Section -->
+        <div id="dashboardSection" class="dashboard-section">
+          <!-- KPI Strip -->
+          <div class="kpi-grid" id="kpiGrid">
+            <div class="kpi-card kpi-total" data-kpi-filter="all">
+              <span class="kpi-label">Total Cases</span>
+              <strong class="kpi-value" id="kpiTotal">0</strong>
+              <span class="kpi-sub" id="kpiFilteredNote">All loaded rows</span>
+            </div>
+            <div class="kpi-card kpi-pending" data-kpi-filter="pending">
+              <span class="kpi-label">Pending / UI</span>
+              <strong class="kpi-value" id="kpiPending">0</strong>
+              <span class="kpi-sub">Under Investigation</span>
+            </div>
+            <div class="kpi-card kpi-disposed" data-kpi-filter="disposed">
+              <span class="kpi-label">Charged / Disposed</span>
+              <strong class="kpi-value" id="kpiDisposed">0</strong>
+              <span class="kpi-sub">Charge / Police Disposal</span>
+            </div>
+            <div class="kpi-card kpi-overdue" data-kpi-filter="overdue">
+              <span class="kpi-label">Before 2023</span>
+              <strong class="kpi-value" id="kpiOverdue">0</strong>
+              <span class="kpi-sub">Year &lt; 2023 (Pending)</span>
+            </div>
+            <div class="kpi-card kpi-modified" data-kpi-filter="modified">
+              <span class="kpi-label">Updated in App</span>
+              <strong class="kpi-value" id="kpiModified">0</strong>
+              <span class="kpi-sub">Ready to export</span>
+            </div>
+          </div>
+
+          <!-- Dashboard Breakdown Panels -->
+          <div class="dash-grid" id="dashboardPanels"></div>
+        </div>
+
+        <!-- Cases List Section -->
+        <div id="casesSection" class="cases-section">
+          <div class="section-heading-row">
+            <h2 class="section-heading">Cases List</h2>
+            <span class="section-sub" id="casesSectionSub">All loaded UI cases</span>
+          </div>
 
         <!-- Toolbar & Filters -->
         <div class="toolbar-card">
@@ -232,6 +254,7 @@
               <button class="btn btn-outline btn-sm" id="btnNextPage">Next</button>
             </div>
           </div>
+        </div>
         </div>
       </section>
     </main>

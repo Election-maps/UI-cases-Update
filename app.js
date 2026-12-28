@@ -46,6 +46,7 @@
     activeDrawerRowId: null,
     isCreatingNew: false,
     adminUnlocked: false,
+    activeView: "both",
     pendingUnlockCallback: null,
     pendingWorkbook: null,
     pendingFileName: ""
@@ -74,6 +75,11 @@
     btnLoadDemo: document.getElementById("btnLoadDemo"),
     btnDownloadTemplate: document.getElementById("btnDownloadTemplate"),
     workspace: document.getElementById("workspace"),
+    tabCasesCount: document.getElementById("tabCasesCount"),
+    dashboardSection: document.getElementById("dashboardSection"),
+    dashboardPanels: document.getElementById("dashboardPanels"),
+    casesSection: document.getElementById("casesSection"),
+    casesSectionSub: document.getElementById("casesSectionSub"),
     kpiTotal: document.getElementById("kpiTotal"),
     kpiPending: document.getElementById("kpiPending"),
     kpiDisposed: document.getElementById("kpiDisposed"),
@@ -476,8 +482,199 @@
     updateLockUI();
     const filtered = getFilteredRows();
     updateKPIs(filtered.length);
+    renderDashboardPanels();
+    applyViewVisibility();
+    el.tabCasesCount.textContent = filtered.length;
+    el.casesSectionSub.textContent = filtered.length === state.rows.length
+      ? `${state.rows.length} total UI cases`
+      : `Filtered: ${filtered.length} of ${state.rows.length} cases`;
     renderBulkBar();
     renderTable(filtered);
+  }
+
+  function applyViewVisibility() {
+    const view = state.activeView;
+    el.dashboardSection.classList.toggle("hidden", view === "cases");
+    el.casesSection.classList.toggle("hidden", view === "dashboard");
+    document.querySelectorAll(".view-tab").forEach((btn) => {
+      const active = btn.getAttribute("data-view") === view;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  function setActiveView(view) {
+    state.activeView = view;
+    applyViewVisibility();
+    renderDashboardPanels();
+  }
+
+  function renderDashboardPanels() {
+    if (!el.dashboardPanels || state.rows.length === 0) return;
+    const fm = state.fieldMap;
+    const expanded = state.activeView === "dashboard";
+    el.dashboardPanels.innerHTML = "";
+
+    // 1. Police Station-wise Summary Table
+    const psCard = document.createElement("div");
+    psCard.className = "dash-card";
+    const psHeader = document.createElement("div");
+    psHeader.className = "dash-card-header";
+    const psTitle = document.createElement("h3");
+    psTitle.textContent = "Police Station-wise Summary";
+    const psHint = document.createElement("span");
+    psHint.textContent = "Click row to filter";
+    psHeader.append(psTitle, psHint);
+
+    const psBody = document.createElement("div");
+    psBody.className = expanded ? "dash-card-body is-expanded" : "dash-card-body";
+    if (fm.ps) {
+      const psMap = new Map();
+      for (const r of state.rows) {
+        const ps = r.data[fm.ps] || "(Unspecified)";
+        if (!psMap.has(ps)) psMap.set(ps, { total: 0, pending: 0, disposed: 0, before2023: 0 });
+        const st = psMap.get(ps);
+        st.total++;
+        const kind = ExcelEngine.classifyStatus(fm.status ? r.data[fm.status] : "");
+        if (kind === "disposed") {
+          st.disposed++;
+        } else {
+          st.pending++;
+          if (isBefore2023(r)) st.before2023++;
+        }
+      }
+
+      const tbl = document.createElement("table");
+      tbl.className = "dash-table";
+      tbl.innerHTML = `<thead><tr><th>Police Station</th><th class="num">Total</th><th class="num">Pending</th><th class="num">Charged</th><th class="num">Before 2023</th></tr></thead>`;
+      const tbody = document.createElement("tbody");
+      for (const [ps, st] of [...psMap.entries()].sort((a, b) => b[1].total - a[1].total)) {
+        const tr = document.createElement("tr");
+        const tdName = document.createElement("td");
+        tdName.textContent = ps;
+        const tdTot = document.createElement("td");
+        tdTot.className = "num";
+        tdTot.textContent = st.total;
+        const tdPend = document.createElement("td");
+        tdPend.className = "num";
+        tdPend.textContent = st.pending;
+        const tdDisp = document.createElement("td");
+        tdDisp.className = "num";
+        tdDisp.textContent = st.disposed;
+        const tdOld = document.createElement("td");
+        tdOld.className = "num";
+        tdOld.textContent = st.before2023;
+        tr.append(tdName, tdTot, tdPend, tdDisp, tdOld);
+        tr.addEventListener("click", () => {
+          if (ps !== "(Unspecified)") {
+            state.filters.ps = ps;
+            el.filterPS.value = ps;
+            state.page = 1;
+            if (state.activeView === "dashboard") state.activeView = "cases";
+            renderAll();
+          }
+        });
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      psBody.appendChild(tbl);
+    } else {
+      psBody.innerHTML = '<div style="padding:14px;color:var(--text-muted)">No Police Station column detected</div>';
+    }
+    psCard.append(psHeader, psBody);
+    el.dashboardPanels.appendChild(psCard);
+
+    // Helper for Bar Cards
+    const buildBarCard = (title, colName, onClickVal, colorByStatus = false) => {
+      const card = document.createElement("div");
+      card.className = "dash-card";
+      const hdr = document.createElement("div");
+      hdr.className = "dash-card-header";
+      const h3 = document.createElement("h3");
+      h3.textContent = title;
+      const hint = document.createElement("span");
+      hint.textContent = "Click to filter";
+      hdr.append(h3, hint);
+
+      const body = document.createElement("div");
+      body.className = expanded ? "dash-card-body is-expanded" : "dash-card-body";
+      if (!colName) {
+        body.innerHTML = '<div style="padding:14px;color:var(--text-muted)">Column not present</div>';
+      } else {
+        const counts = new Map();
+        for (const r of state.rows) {
+          const v = r.data[colName] || "(Blank)";
+          counts.set(v, (counts.get(v) || 0) + 1);
+        }
+        const list = document.createElement("div");
+        list.className = "dash-bar-list";
+        const total = Math.max(1, state.rows.length);
+        for (const [val, cnt] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
+          const item = document.createElement("div");
+          item.className = "dash-bar-item";
+          const top = document.createElement("div");
+          top.className = "dash-bar-top";
+          const lbl = document.createElement("span");
+          lbl.textContent = val;
+          const num = document.createElement("span");
+          num.textContent = `${cnt} (${Math.round((cnt / total) * 100)}%)`;
+          top.append(lbl, num);
+
+          const track = document.createElement("div");
+          track.className = "dash-bar-track";
+          const fill = document.createElement("div");
+          fill.className = "dash-bar-fill";
+          if (colorByStatus) {
+            const k = ExcelEngine.classifyStatus(val);
+            if (k === "disposed") fill.classList.add("is-disposed");
+            else if (k === "pending") fill.classList.add("is-pending");
+          }
+          fill.style.width = `${Math.max(4, Math.round((cnt / total) * 100))}%`;
+          track.appendChild(fill);
+          item.append(top, track);
+          if (val !== "(Blank)") {
+            item.addEventListener("click", () => onClickVal(val));
+          }
+          list.appendChild(item);
+        }
+        body.appendChild(list);
+      }
+      card.append(hdr, body);
+      return card;
+    };
+
+    // 2. Reason for UI Breakdown
+    el.dashboardPanels.appendChild(
+      buildBarCard("Reason for UI Breakdown", fm.status, (val) => {
+        state.filters.status = val;
+        el.filterStatus.value = val;
+        state.page = 1;
+        if (state.activeView === "dashboard") state.activeView = "cases";
+        renderAll();
+      }, true)
+    );
+
+    // 3 & 4. Year & Crime Head panels in expanded Dashboard view
+    if (expanded) {
+      el.dashboardPanels.appendChild(
+        buildBarCard("Year-wise UI Cases", fm.year, (val) => {
+          state.filters.year = val;
+          el.filterYear.value = val;
+          state.page = 1;
+          state.activeView = "cases";
+          renderAll();
+        })
+      );
+      el.dashboardPanels.appendChild(
+        buildBarCard("Crime Head Breakdown", fm.crimeHead, (val) => {
+          state.filters.crimeHead = val;
+          el.filterCrimeHead.value = val;
+          state.page = 1;
+          state.activeView = "cases";
+          renderAll();
+        })
+      );
+    }
   }
 
   function populateFilterDropdowns() {
@@ -738,6 +935,14 @@
     el.pageLabel.textContent = `Page ${state.page} / ${totalPages}`;
     el.btnPrevPage.disabled = state.page <= 1;
     el.btnNextPage.disabled = state.page >= totalPages;
+
+    el.tabCasesCount.textContent = filtered.length;
+    el.casesSectionSub.textContent = filtered.length === state.rows.length
+      ? `${state.rows.length} total UI cases`
+      : `Filtered: ${filtered.length} of ${state.rows.length} cases`;
+    el.kpiFilteredNote.textContent = filtered.length === state.rows.length
+      ? "All loaded rows"
+      : `${filtered.length} matching filters`;
   }
 
   function startInlineEdit(td, row, col) {
@@ -1458,13 +1663,21 @@
     el.btnCancelImport.addEventListener("click", closeImportModal);
     el.btnConfirmImport.addEventListener("click", confirmImport);
 
+    // View Switcher Tabs
+    document.querySelectorAll(".view-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        setActiveView(tab.getAttribute("data-view"));
+      });
+    });
+
     // KPI Click Filter
     document.querySelectorAll("[data-kpi-filter]").forEach((card) => {
       card.addEventListener("click", () => {
         const mode = card.getAttribute("data-kpi-filter");
         state.filters.kpiMode = state.filters.kpiMode === mode ? "all" : mode;
         state.page = 1;
-        renderTable(getFilteredRows());
+        if (state.activeView === "dashboard") setActiveView("cases");
+        renderAll();
       });
     });
 
