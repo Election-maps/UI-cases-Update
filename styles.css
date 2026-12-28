@@ -959,6 +959,23 @@ html, body {
   font-weight: 700;
   white-space: nowrap;
 }
+
+.cell-reason-select {
+  width: 100%;
+  min-width: 145px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.cell-reason-select option {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
 .status-pending {
   background: var(--warning-soft);
   color: var(--warning);

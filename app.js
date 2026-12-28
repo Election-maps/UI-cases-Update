@@ -758,6 +758,20 @@
     return state.columns.filter((c) => !state.hiddenColumns.has(c));
   }
 
+  function getReasonDropdownOptions(currentVal = "") {
+    const fm = state.fieldMap;
+    const set = new Set(QUICK_STATUSES);
+    if (fm.status) {
+      for (const r of state.rows) {
+        const v = String(r.data[fm.status] || "").trim();
+        if (v) set.add(v);
+      }
+    }
+    const cur = String(currentVal || "").trim();
+    if (cur) set.add(cur);
+    return [...set];
+  }
+
   function renderTable(filtered) {
     const visibleCols = getVisibleColumns();
     el.visibleColCount.textContent = `${visibleCols.length}/${state.columns.length}`;
@@ -874,18 +888,44 @@
             : "Click to edit inline";
 
           const val = row.data[col] ?? "";
-          if (col === fm.status && val) {
-            const pill = document.createElement("span");
+          if (col === fm.status) {
             const kind = ExcelEngine.classifyStatus(val);
-            pill.className = `status-pill status-${kind}`;
-            pill.textContent = val;
-            td.appendChild(pill);
+            const sel = document.createElement("select");
+            sel.className = `cell-reason-select status-${kind}`;
+            sel.title = "Select Reason for UI";
+
+            const blankOpt = document.createElement("option");
+            blankOpt.value = "";
+            blankOpt.textContent = "-- Select Reason --";
+            sel.appendChild(blankOpt);
+
+            for (const optVal of getReasonDropdownOptions(val)) {
+              const opt = document.createElement("option");
+              opt.value = optVal;
+              opt.textContent = optVal;
+              sel.appendChild(opt);
+            }
+
+            const customOpt = document.createElement("option");
+            customOpt.value = "__custom__";
+            customOpt.textContent = "Other (Type Custom)...";
+            sel.appendChild(customOpt);
+
+            sel.value = val;
+            sel.addEventListener("change", () => {
+              if (sel.value === "__custom__") {
+                startInlineEdit(td, row, col);
+              } else {
+                updateRowFields(row.id, { [col]: sel.value });
+              }
+            });
+            td.appendChild(sel);
           } else {
             td.textContent = val;
           }
 
           td.addEventListener("click", (e) => {
-            if (e.target.tagName === "INPUT") return;
+            if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
             if (isProtectedColumn(col) && !state.adminUnlocked) {
               requireAdminUnlock(() => {
                 renderTable(getFilteredRows());
@@ -893,6 +933,7 @@
               });
               return;
             }
+            if (col === fm.status) return;
             startInlineEdit(td, row, col);
           });
 
@@ -1161,6 +1202,51 @@
         label.appendChild(star);
       }
       group.appendChild(label);
+
+      if (col === statusCol && !isLockedCol) {
+        const sel = document.createElement("select");
+        sel.className = "form-control";
+        sel.setAttribute("data-col", col);
+
+        const blankOpt = document.createElement("option");
+        blankOpt.value = "";
+        blankOpt.textContent = "-- Select Reason --";
+        sel.appendChild(blankOpt);
+
+        for (const optVal of getReasonDropdownOptions(data[col])) {
+          const opt = document.createElement("option");
+          opt.value = optVal;
+          opt.textContent = optVal;
+          sel.appendChild(opt);
+        }
+
+        const customOpt = document.createElement("option");
+        customOpt.value = "__custom__";
+        customOpt.textContent = "Other (Type Custom)...";
+        sel.appendChild(customOpt);
+
+        sel.value = data[col] ?? "";
+        sel.addEventListener("change", () => {
+          if (sel.value === "__custom__") {
+            const customInput = document.createElement("input");
+            customInput.type = "text";
+            customInput.className = "form-control";
+            customInput.placeholder = "Type custom Reason for UI...";
+            customInput.setAttribute("data-col", col);
+            customInput.setAttribute("list", "statusSuggestions");
+            sel.replaceWith(customInput);
+            customInput.focus();
+            el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => b.classList.remove("active"));
+          } else {
+            el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => {
+              b.classList.toggle("active", b.textContent === sel.value);
+            });
+          }
+        });
+        group.appendChild(sel);
+        el.drawerForm.appendChild(group);
+        continue;
+      }
 
       const isLong = /remark|reason|section|accused|detail|note|action/i.test(col) || String(data[col] || "").length > 75;
       const input = document.createElement(isLong ? "textarea" : "input");
