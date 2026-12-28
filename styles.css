@@ -243,14 +243,6 @@ html, body {
   color: #ffffff;
 }
 
-.btn-warning {
-  background: #d97706;
-  color: #ffffff;
-}
-.btn-warning:hover:not(:disabled) {
-  background: #b45309;
-}
-
 .sync-banner {
   background: var(--primary-soft);
   border: 1px solid var(--primary);
@@ -263,11 +255,6 @@ html, body {
   gap: 10px;
   font-weight: 600;
   font-size: 13px;
-}
-
-.publish-footer {
-  justify-content: space-between;
-  align-items: center;
 }
 
 .btn-outline {

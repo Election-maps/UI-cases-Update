@@ -5,11 +5,7 @@
   const PORTAL_PASS = "DCRBSKL";
   const AUTH_STORAGE_KEY = "ui_cases_portal_user";
   const ADMIN_PASSWORD = "Admin123";
-  const GH_OWNER = "Election-maps";
-  const GH_REPO = "UI-cases-Update";
-  const GH_BRANCH = "main";
   const GH_DATA_PATH = "data/ui_cases.json";
-  const GH_TOKEN_STORAGE_KEY = "ui_cases_gh_token";
 
   const QUICK_STATUSES = [
     "SC/PRC/CC No. Awaited",
@@ -77,7 +73,6 @@
     datasetMeta: document.getElementById("datasetMeta"),
     excelFileInput: document.getElementById("excelFileInput"),
     btnImportExcel: document.getElementById("btnImportExcel"),
-    btnPublishList: document.getElementById("btnPublishList"),
     btnExportExcel: document.getElementById("btnExportExcel"),
     btnSummaryModal: document.getElementById("btnSummaryModal"),
     syncBanner: document.getElementById("syncBanner"),
@@ -163,16 +158,6 @@
     utilityModalBody: document.getElementById("utilityModalBody"),
     utilityModalFooter: document.getElementById("utilityModalFooter"),
     btnCloseUtilityModal: document.getElementById("btnCloseUtilityModal"),
-    publishModalBackdrop: document.getElementById("publishModalBackdrop"),
-    publishForm: document.getElementById("publishForm"),
-    publishSummaryText: document.getElementById("publishSummaryText"),
-    githubTokenInput: document.getElementById("githubTokenInput"),
-    rememberTokenCb: document.getElementById("rememberTokenCb"),
-    publishErrorMsg: document.getElementById("publishErrorMsg"),
-    btnClosePublishModal: document.getElementById("btnClosePublishModal"),
-    btnCancelPublish: document.getElementById("btnCancelPublish"),
-    btnConfirmPublish: document.getElementById("btnConfirmPublish"),
-    btnDownloadPublishedJson: document.getElementById("btnDownloadPublishedJson"),
     passwordModalBackdrop: document.getElementById("passwordModalBackdrop"),
     passwordModalForm: document.getElementById("passwordModalForm"),
     adminPasswordInput: document.getElementById("adminPasswordInput"),
@@ -491,7 +476,6 @@
     el.emptyState.classList.toggle("hidden", hasData);
     el.workspace.classList.toggle("hidden", !hasData);
     el.btnExportExcel.disabled = !hasData;
-    el.btnPublishList.disabled = !hasData;
     el.btnSummaryModal.disabled = !hasData;
 
     if (!hasData) {
@@ -1601,8 +1585,7 @@
       mode: el.importModeSelect.value
     });
     closeImportModal();
-    showToast(`Imported ${parsed.rows.length} cases from ${state.pendingFileName}. Click "Publish List" to share with all users.`, "success");
-    openPublishModal();
+    showToast(`Imported ${parsed.rows.length} cases from ${state.pendingFileName}`, "success");
   }
 
   function closeImportModal() {
@@ -2053,60 +2036,13 @@
     // Utility Modal
     el.btnCloseUtilityModal.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
 
-    // Publish & Sync Events
-    el.btnPublishList.addEventListener("click", openPublishModal);
-    el.btnClosePublishModal.addEventListener("click", closePublishModal);
-    el.btnCancelPublish.addEventListener("click", closePublishModal);
+    // Sync update banner
     el.btnApplySyncUpdate.addEventListener("click", () => {
       if (!state.pendingRemoteUpdate) return;
       loadDataset({ ...state.pendingRemoteUpdate, mode: "replace" });
       state.pendingRemoteUpdate = null;
       el.syncBanner.classList.add("hidden");
-      showToast("Loaded latest list published by Admin", "success");
-    });
-    el.btnDownloadPublishedJson.addEventListener("click", () => {
-      const payload = buildPublishPayload();
-      const blob = new Blob([JSON.stringify(payload)], { type: "application/json;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ui_cases.json";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast("Downloaded ui_cases.json (upload to data/ui_cases.json in GitHub)", "success");
-    });
-    el.publishForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const token = el.githubTokenInput.value.trim();
-      if (!token) {
-        el.publishErrorMsg.textContent = "Enter your GitHub Token (or click Download JSON).";
-        el.publishErrorMsg.classList.remove("hidden");
-        return;
-      }
-      el.publishErrorMsg.classList.add("hidden");
-      el.btnConfirmPublish.disabled = true;
-      el.btnConfirmPublish.textContent = "Publishing...";
-      try {
-        const payload = buildPublishPayload();
-        await publishToGitHub(token, payload);
-        if (el.rememberTokenCb.checked) {
-          localStorage.setItem(GH_TOKEN_STORAGE_KEY, token);
-        } else {
-          localStorage.removeItem(GH_TOKEN_STORAGE_KEY);
-        }
-        state.publishedAt = payload.publishedAt;
-        scheduleSave();
-        closePublishModal();
-        showToast("Published! Everyone opening the link will see this list.", "success");
-      } catch (err) {
-        el.publishErrorMsg.textContent = err.message || "Failed to publish to GitHub.";
-        el.publishErrorMsg.classList.remove("hidden");
-      } finally {
-        el.btnConfirmPublish.disabled = false;
-        el.btnConfirmPublish.textContent = "Publish Live";
-      }
+      showToast("Loaded latest list from repository", "success");
     });
 
     // Password Modal

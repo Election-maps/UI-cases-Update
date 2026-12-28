@@ -58,10 +58,6 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           Import Excel
         </button>
-        <button class="btn btn-warning" id="btnPublishList" disabled title="Admin Only: Publish imported list so everyone sees it">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          Publish List
-        </button>
         <button class="btn btn-success" id="btnExportExcel" disabled title="Download updated Excel workbook (.xlsx)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Export Excel
@@ -401,40 +397,6 @@
       </div>
       <div class="modal-body" id="utilityModalBody"></div>
       <div class="modal-footer" id="utilityModalFooter"></div>
-    </div>
-  </div>
-
-  <!-- Publish List Modal (Admin Only: Push imported list so all users see it) -->
-  <div class="modal-backdrop hidden" id="publishModalBackdrop">
-    <div class="modal modal-sm" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <h3>Publish List for All Users</h3>
-        <button class="btn btn-icon" id="btnClosePublishModal">&times;</button>
-      </div>
-      <form id="publishForm">
-        <div class="modal-body">
-          <div class="readonly-pill" id="publishSummaryText">-</div>
-          <p class="password-hint">
-            Publishing saves this list to the repository so <strong>anyone</strong> who opens the link sees the exact same list automatically.
-          </p>
-          <div class="form-group">
-            <label class="field-label" for="githubTokenInput">GitHub Access Token (Contents: Read &amp; Write)</label>
-            <input type="password" id="githubTokenInput" class="form-control" placeholder="Paste GitHub token (ghp_... / github_pat_...)" autocomplete="off" />
-          </div>
-          <label class="toggle-chip">
-            <input type="checkbox" id="rememberTokenCb" checked />
-            <span>Remember token in this browser</span>
-          </label>
-          <div class="password-error hidden" id="publishErrorMsg"></div>
-        </div>
-        <div class="modal-footer publish-footer">
-          <button type="button" class="btn btn-outline btn-sm" id="btnDownloadPublishedJson" title="Download ui_cases.json to upload manually into data/ folder on GitHub">Download JSON</button>
-          <div class="drawer-footer-right">
-            <button type="button" class="btn btn-outline" id="btnCancelPublish">Cancel</button>
-            <button type="submit" class="btn btn-primary" id="btnConfirmPublish">Publish Live</button>
-          </div>
-        </div>
-      </form>
     </div>
   </div>
 
