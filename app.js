@@ -1171,9 +1171,132 @@
       : `${filtered.length} matching filters`;
   }
 
+  function isStrictDateColumn(colName) {
+    return colName === state.fieldMap.disposalDate || /date\s*of\s*charge/i.test(colName);
+  }
+
+  function createDateInputControl(initialVal, { colName, isInline }) {
+    const wrap = document.createElement("div");
+    wrap.className = "date-input-wrap";
+
+    const textInput = document.createElement("input");
+    textInput.type = "text";
+    textInput.className = isInline ? "inline-editor date-text-input" : "form-control date-text-input";
+    textInput.placeholder = "DD-MM-YYYY";
+    textInput.maxLength = 10;
+    textInput.setAttribute("inputmode", "numeric");
+    textInput.setAttribute("pattern", "\\d{2}-\\d{2}-\\d{4}");
+    textInput.value = ExcelEngine.normalizeToDDMMYYYY(initialVal) ?? String(initialVal ?? "");
+    if (colName) textInput.setAttribute("data-col", colName);
+
+    textInput.addEventListener("input", () => {
+      const cleaned = textInput.value.replace(/[^0-9\-\/]/g, "");
+      if (cleaned !== textInput.value) textInput.value = cleaned;
+      // Auto-insert hyphens when typing 8 pure digits like 20012026
+      if (/^\d{8}$/.test(textInput.value)) {
+        textInput.value = `${textInput.value.slice(0, 2)}-${textInput.value.slice(2, 4)}-${textInput.value.slice(4)}`;
+      } else if (/^\d{2}$/.test(textInput.value) && textInput.dataset.prevLen === "1") {
+        textInput.value += "-";
+      } else if (/^\d{2}-\d{2}$/.test(textInput.value) && textInput.dataset.prevLen === "4") {
+        textInput.value += "-";
+      }
+      textInput.dataset.prevLen = String(textInput.value.length);
+    });
+
+    const pickerBtn = document.createElement("div");
+    pickerBtn.className = "date-picker-btn";
+    pickerBtn.title = "Pick date from calendar (DD-MM-YYYY)";
+    pickerBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+
+    const picker = document.createElement("input");
+    picker.type = "date";
+    picker.value = ExcelEngine.toISODate(textInput.value);
+    picker.addEventListener("change", () => {
+      const formatted = ExcelEngine.normalizeToDDMMYYYY(picker.value);
+      if (formatted !== null) {
+        textInput.value = formatted;
+      }
+    });
+    pickerBtn.addEventListener("click", () => {
+      picker.value = ExcelEngine.toISODate(textInput.value);
+      if (typeof picker.showPicker === "function") {
+        try {
+          picker.showPicker();
+        } catch {
+          // Native fallback
+        }
+      }
+    });
+    pickerBtn.appendChild(picker);
+    wrap.append(textInput, pickerBtn);
+
+    return { wrap, textInput, picker };
+  }
+
   function startInlineEdit(td, row, col) {
     if (td.querySelector("input")) return;
     const prevVal = row.data[col] ?? "";
+
+    if (isStrictDateColumn(col)) {
+      const { wrap, textInput, picker } = createDateInputControl(prevVal, { colName: null, isInline: true });
+      td.innerHTML = "";
+      td.appendChild(wrap);
+      textInput.focus();
+      textInput.select();
+
+      let finished = false;
+      let interactingWithPicker = false;
+      picker.addEventListener("pointerdown", () => {
+        interactingWithPicker = true;
+      });
+      picker.addEventListener("blur", () => {
+        interactingWithPicker = false;
+      });
+      const commitDate = (save) => {
+        if (finished) return;
+        finished = true;
+        const raw = textInput.value.trim();
+        if (!save) {
+          renderTable(getFilteredRows());
+          return;
+        }
+        const norm = ExcelEngine.normalizeToDDMMYYYY(raw);
+        if (norm === null) {
+          showToast("Enter valid date in DD-MM-YYYY format (e.g. 20-01-2026)", "error");
+          renderTable(getFilteredRows());
+          return;
+        }
+        if (norm !== prevVal) {
+          updateRowFields(row.id, { [col]: norm });
+        } else {
+          renderTable(getFilteredRows());
+        }
+      };
+
+      picker.addEventListener("change", () => {
+        interactingWithPicker = false;
+        commitDate(true);
+      });
+      textInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitDate(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          commitDate(false);
+        }
+      });
+      wrap.addEventListener("focusout", (e) => {
+        if (interactingWithPicker || (e.relatedTarget && wrap.contains(e.relatedTarget))) return;
+        setTimeout(() => {
+          if (!finished && !interactingWithPicker && (!document.activeElement || !wrap.contains(document.activeElement))) {
+            commitDate(true);
+          }
+        }, 160);
+      });
+      return;
+    }
+
     const input = document.createElement("input");
     input.type = "text";
     input.className = "inline-editor";
@@ -1214,11 +1337,25 @@
   function updateRowFields(rowId, patch, recordUndo = true) {
     const row = state.rows.find((r) => r.id === rowId);
     if (!row) return false;
+
+    const normalizedPatch = {};
+    for (const [k, v] of Object.entries(patch)) {
+      let val = String(v ?? "").trim();
+      if (isStrictDateColumn(k)) {
+        const norm = ExcelEngine.normalizeToDDMMYYYY(val);
+        if (norm === null) {
+          showToast(`"${k}" must be a valid date in DD-MM-YYYY format`, "error");
+          return false;
+        }
+        val = norm;
+      }
+      normalizedPatch[k] = val;
+    }
+
     if (recordUndo) pushUndo();
 
     let changed = false;
-    for (const [k, v] of Object.entries(patch)) {
-      const val = String(v ?? "").trim();
+    for (const [k, val] of Object.entries(normalizedPatch)) {
       if (row.data[k] !== val) {
         row.data[k] = val;
         changed = true;
@@ -1344,6 +1481,13 @@
         continue;
       }
 
+      if (isStrictDateColumn(col) && !isLockedCol) {
+        const { wrap } = createDateInputControl(data[col], { colName: col, isInline: false });
+        group.appendChild(wrap);
+        el.drawerForm.appendChild(group);
+        continue;
+      }
+
       const isLong = /remark|reason|section|accused|detail|note|action/i.test(col) || String(data[col] || "").length > 75;
       const input = document.createElement(isLong ? "textarea" : "input");
       if (!isLong) input.type = "text";
@@ -1380,6 +1524,18 @@
 
   function saveDrawer(goNext = false) {
     const formData = collectDrawerFormData();
+    for (const [col, val] of Object.entries(formData)) {
+      if (isStrictDateColumn(col) && val !== "") {
+        const norm = ExcelEngine.normalizeToDDMMYYYY(val);
+        if (norm === null) {
+          showToast("Enter valid date in DD-MM-YYYY format (e.g. 20-01-2026)", "error");
+          const ctrl = el.drawerForm.querySelector(`[data-col="${CSS.escape(col)}"]`);
+          if (ctrl) ctrl.focus();
+          return;
+        }
+        formData[col] = norm;
+      }
+    }
     if (state.isCreatingNew) {
       pushUndo();
       state.rows.unshift({

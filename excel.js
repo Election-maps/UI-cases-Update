@@ -84,6 +84,45 @@ const ExcelEngine = (() => {
     return diffMs / (1000 * 60 * 60 * 24 * 30.4375);
   }
 
+  function normalizeToDDMMYYYY(val) {
+    if (val === null || val === undefined) return "";
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return formatDateValue(val);
+    }
+    const s = String(val).trim();
+    if (!s) return "";
+
+    let day, month, year;
+    let m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (m) {
+      day = Number(m[1]);
+      month = Number(m[2]);
+      year = Number(m[3]);
+    } else {
+      m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+      if (!m) return null;
+      year = Number(m[1]);
+      month = Number(m[2]);
+      day = Number(m[3]);
+    }
+
+    if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+      return null;
+    }
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+      return null;
+    }
+    return `${pad2(day)}-${pad2(month)}-${year}`;
+  }
+
+  function toISODate(val) {
+    const norm = normalizeToDDMMYYYY(val);
+    if (!norm) return "";
+    const [dd, mm, yyyy] = norm.split("-");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
   /**
    * Detects the actual header row in a 2D array (skips banner/title rows).
    */
@@ -161,13 +200,18 @@ const ExcelEngine = (() => {
       columns.push(name);
     }
 
+    const fm = detectFieldMap(columns);
     const rows = [];
     for (let r = headerIdx + 1; r < aoa.length; r++) {
       const rawRow = aoa[r] || [];
       const obj = {};
       let hasData = false;
       for (let c = 0; c < columns.length; c++) {
-        const val = normalizeCell(rawRow[c]);
+        let val = normalizeCell(rawRow[c]);
+        if (columns[c] === fm.disposalDate && val !== "") {
+          const normDate = normalizeToDDMMYYYY(val);
+          if (normDate !== null) val = normDate;
+        }
         obj[columns[c]] = val;
         if (val !== "") hasData = true;
       }
@@ -503,6 +547,8 @@ const ExcelEngine = (() => {
     detectFieldMap,
     classifyStatus,
     parseFlexibleDate,
+    normalizeToDDMMYYYY,
+    toISODate,
     getAgeMonths,
     formatTimestampNow,
     exportToExcel,
