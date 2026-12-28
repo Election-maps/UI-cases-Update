@@ -7,18 +7,25 @@
   const ADMIN_PASSWORD = "Admin123";
 
   const QUICK_STATUSES = [
-    "Under Investigation",
-    "FSL",
-    "RFSL",
-    "REL",
-    "Legal Opinion",
-    "Pending Documents",
-    "Other Department",
-    "Pending Arrest",
-    "Charged",
-    "Police Disposal",
-    "Referred",
-    "Transferred"
+    "SC/PRC/CC No. Awaited",
+    "Charge Sheet returned form court",
+    "For Arrest of Accused",
+    "Being Charged",
+    "Being Referd",
+    "Want of clues",
+    "Wound Certificate",
+    "PM Certificate",
+    "For Legal Opinion",
+    "MVI Report Pending",
+    "Revenue records awaited",
+    "Pending records from other depts.,",
+    "Some more witnesses",
+    "For FSL Analysis reports",
+    "For RFSL Analysis reports",
+    "For REL Analysis reports",
+    "Court Orders Pending",
+    "For Suspect Verification",
+    "Court Stay Order"
   ];
 
   const state = {
@@ -734,17 +741,12 @@
   }
 
   function getReasonDropdownOptions(currentVal = "") {
-    const fm = state.fieldMap;
-    const set = new Set(QUICK_STATUSES);
-    if (fm.status) {
-      for (const r of state.rows) {
-        const v = String(r.data[fm.status] || "").trim();
-        if (v) set.add(v);
-      }
-    }
+    const list = [...QUICK_STATUSES];
     const cur = String(currentVal || "").trim();
-    if (cur) set.add(cur);
-    return [...set];
+    if (cur && !list.includes(cur)) {
+      list.unshift(cur);
+    }
+    return list;
   }
 
   function renderTable(filtered) {
@@ -835,10 +837,12 @@
             sel.className = `cell-reason-select status-${kind}`;
             sel.title = "Select Reason for UI";
 
-            const blankOpt = document.createElement("option");
-            blankOpt.value = "";
-            blankOpt.textContent = "-- Select Reason --";
-            sel.appendChild(blankOpt);
+            if (!val) {
+              const blankOpt = document.createElement("option");
+              blankOpt.value = "";
+              blankOpt.textContent = "-- Select --";
+              sel.appendChild(blankOpt);
+            }
 
             for (const optVal of getReasonDropdownOptions(val)) {
               const opt = document.createElement("option");
@@ -847,18 +851,9 @@
               sel.appendChild(opt);
             }
 
-            const customOpt = document.createElement("option");
-            customOpt.value = "__custom__";
-            customOpt.textContent = "Other (Type Custom)...";
-            sel.appendChild(customOpt);
-
             sel.value = val;
             sel.addEventListener("change", () => {
-              if (sel.value === "__custom__") {
-                startInlineEdit(td, row, col);
-              } else {
-                updateRowFields(row.id, { [col]: sel.value });
-              }
+              updateRowFields(row.id, { [col]: sel.value });
             });
             td.appendChild(sel);
           } else {
@@ -1047,7 +1042,6 @@
     for (const col of state.columns) blank[col] = "";
     const slCol = state.columns.find((c) => /^(sl|s\.?no)/i.test(c));
     if (slCol) blank[slCol] = String(state.rows.length + 1);
-    if (state.fieldMap.status) blank[state.fieldMap.status] = "Under Investigation";
 
     renderDrawerForm(blank);
     el.drawerBackdrop.classList.remove("hidden");
@@ -1099,10 +1093,12 @@
         sel.className = "form-control";
         sel.setAttribute("data-col", col);
 
-        const blankOpt = document.createElement("option");
-        blankOpt.value = "";
-        blankOpt.textContent = "-- Select Reason --";
-        sel.appendChild(blankOpt);
+        if (!data[col]) {
+          const blankOpt = document.createElement("option");
+          blankOpt.value = "";
+          blankOpt.textContent = "-- Select --";
+          sel.appendChild(blankOpt);
+        }
 
         for (const optVal of getReasonDropdownOptions(data[col])) {
           const opt = document.createElement("option");
@@ -1111,28 +1107,11 @@
           sel.appendChild(opt);
         }
 
-        const customOpt = document.createElement("option");
-        customOpt.value = "__custom__";
-        customOpt.textContent = "Other (Type Custom)...";
-        sel.appendChild(customOpt);
-
         sel.value = data[col] ?? "";
         sel.addEventListener("change", () => {
-          if (sel.value === "__custom__") {
-            const customInput = document.createElement("input");
-            customInput.type = "text";
-            customInput.className = "form-control";
-            customInput.placeholder = "Type custom Reason for UI...";
-            customInput.setAttribute("data-col", col);
-            customInput.setAttribute("list", "statusSuggestions");
-            sel.replaceWith(customInput);
-            customInput.focus();
-            el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => b.classList.remove("active"));
-          } else {
-            el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => {
-              b.classList.toggle("active", b.textContent === sel.value);
-            });
-          }
+          el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => {
+            b.classList.toggle("active", b.textContent === sel.value);
+          });
         });
         group.appendChild(sel);
         el.drawerForm.appendChild(group);
@@ -1844,7 +1823,8 @@
       (saved.columns.includes("Last Updated") ||
         saved.columns.includes("Target Date") ||
         saved.columns.includes("Sl.No") ||
-        saved.columns.length !== ExcelEngine.STANDARD_COLUMNS.length);
+        saved.columns.length !== ExcelEngine.STANDARD_COLUMNS.length ||
+        saved.rows.some((r) => ["RFSL", "Pending Documents", "Other Department", "Pending Arrest", "Charged"].includes(r.data["Reason for UI"])));
 
     if (saved && !isStaleSample && Array.isArray(saved.columns) && saved.columns.length > 0) {
       state.fileName = saved.fileName || "Saved_UI_Cases.xlsx";

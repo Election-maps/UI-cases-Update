@@ -210,13 +210,13 @@ const ExcelEngine = (() => {
   function classifyStatus(statusText) {
     const s = String(statusText || "").trim().toLowerCase();
     if (!s) return "pending";
-    if (/(charged|charge\s*sheet|\bcs\b|police\s*disposal|final\s*report|referred|refered|disposed|closed|convicted|acquitted|compounded|transferred|\bfr\b|\bui\s*completed\b)/i.test(s)) {
-      return "disposed";
-    }
-    if (/(pending|under\s*inv|\bui\b|awaiting|fsl|rfsl|\brel\b|legal\s*opinion|other\s*dep|arrest|sanction|investigation|pme|cdr|trace|documet|document)/i.test(s)) {
+    if (/(returned\s*f[ro]{2}m\s*court|returned)/i.test(s)) {
       return "pending";
     }
-    return "neutral";
+    if (/(being\s*charged|being\s*referd|being\s*referred|charged|charge\s*sheet|\bcs\b|police\s*disposal|final\s*report|referred|refered|disposed|closed|convicted|acquitted|compounded|transferred|\bfr\b|\bui\s*completed\b)/i.test(s)) {
+      return "disposed";
+    }
+    return "pending";
   }
 
   function applyHeaderWrapStyle(ws, colCount) {
@@ -345,8 +345,8 @@ const ExcelEngine = (() => {
       "Crime Head": "Theft",
       "Act Type": "BNS",
       "Gravity Type": "Non-Grave",
-      "Old Reason for UI": "Under Investigation",
-      "Reason for UI": "FSL",
+      "Old Reason for UI": "Want of clues",
+      "Reason for UI": "For FSL Analysis reports",
       "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "15-01-2027",
       "Any Remarks (PR No. CC No, Refered C. No)": "FSL report awaited",
       "Merge PS Names": "Srikakulam I Town"
@@ -371,8 +371,8 @@ const ExcelEngine = (() => {
         "Crime Head": "Ordinary Theft",
         "Act Type": "BNS",
         "Gravity Type": "Non-Grave",
-        "Old Reason for UI": "Under Investigation",
-        "Reason for UI": "RFSL",
+        "Old Reason for UI": "Want of clues",
+        "Reason for UI": "For RFSL Analysis reports",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "20-01-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "RFSL Fingerprint report awaited",
         "Merge PS Names": "Srikakulam I Town"
@@ -387,8 +387,8 @@ const ExcelEngine = (() => {
         "Crime Head": "Hurt",
         "Act Type": "BNS",
         "Gravity Type": "Non-Grave",
-        "Old Reason for UI": "Pending Medical",
-        "Reason for UI": "Pending Documents",
+        "Old Reason for UI": "Wound Certificate",
+        "Reason for UI": "Wound Certificate",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "10-01-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "Wound certificate pending from RIMS",
         "Merge PS Names": "Srikakulam II Town"
@@ -403,8 +403,8 @@ const ExcelEngine = (() => {
         "Crime Head": "Cheating",
         "Act Type": "BNS",
         "Gravity Type": "Grave",
-        "Old Reason for UI": "Pending Arrest",
-        "Reason for UI": "Pending Arrest",
+        "Old Reason for UI": "For Arrest of Accused",
+        "Reason for UI": "For Arrest of Accused",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "30-01-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "A1 absconding, special team sent",
         "Merge PS Names": "Tekkali"
@@ -419,8 +419,8 @@ const ExcelEngine = (() => {
         "Crime Head": "Road Accident",
         "Act Type": "BNS",
         "Gravity Type": "Non-Grave",
-        "Old Reason for UI": "Under Investigation",
-        "Reason for UI": "Other Department",
+        "Old Reason for UI": "MVI Report Pending",
+        "Reason for UI": "MVI Report Pending",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "12-10-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "MVI inspection report awaited",
         "Merge PS Names": "Palakonda"
@@ -435,8 +435,8 @@ const ExcelEngine = (() => {
         "Crime Head": "498A / Dowry",
         "Act Type": "BNS & SLL",
         "Gravity Type": "Non-Grave",
-        "Old Reason for UI": "Under Investigation",
-        "Reason for UI": "Charged",
+        "Old Reason for UI": "Some more witnesses",
+        "Reason for UI": "Being Charged",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "15-12-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "CC No. 412/2026 JFCM Palasa",
         "Merge PS Names": "Kasibugga"
@@ -451,8 +451,8 @@ const ExcelEngine = (() => {
         "Crime Head": "House Breaking",
         "Act Type": "BNS",
         "Gravity Type": "Grave",
-        "Old Reason for UI": "Pending Clue",
-        "Reason for UI": "Legal Opinion",
+        "Old Reason for UI": "Want of clues",
+        "Reason for UI": "For Legal Opinion",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "18-02-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "PR No. 89/2024",
         "Merge PS Names": "Amadalavalasa"
@@ -467,8 +467,8 @@ const ExcelEngine = (() => {
         "Crime Head": "Cheating",
         "Act Type": "IPC",
         "Gravity Type": "Grave",
-        "Old Reason for UI": "Pending Audit Report",
-        "Reason for UI": "Pending Documents",
+        "Old Reason for UI": "Pending records from other depts.,",
+        "Reason for UI": "Pending records from other depts.,",
         "Date of Charge/Police Disposal/Reason Wise(FSL,RFSL,REL, Legal Opinion, Pending documets, Other Dep)": "12-03-2026",
         "Any Remarks (PR No. CC No, Refered C. No)": "Audit statement awaited from cooperative dept",
         "Merge PS Names": "Narasannapeta"
