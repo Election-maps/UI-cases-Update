@@ -93,7 +93,6 @@
     btnManageColumns: document.getElementById("btnManageColumns"),
     visibleColCount: document.getElementById("visibleColCount"),
     btnUndo: document.getElementById("btnUndo"),
-    btnAdminLock: document.getElementById("btnAdminLock"),
     bulkBar: document.getElementById("bulkBar"),
     selectedCount: document.getElementById("selectedCount"),
     bulkFieldSelect: document.getElementById("bulkFieldSelect"),
@@ -346,14 +345,7 @@
   }
 
   function updateLockUI() {
-    if (!el.btnAdminLock) return;
-    if (state.adminUnlocked) {
-      el.btnAdminLock.textContent = "🔓 Admin Unlocked (Lock)";
-      el.btnAdminLock.classList.add("is-unlocked");
-    } else {
-      el.btnAdminLock.textContent = "🔒 Protected Columns Locked";
-      el.btnAdminLock.classList.remove("is-unlocked");
-    }
+    // Lock state is enforced automatically on protected columns and Excel import
   }
 
   function requireAdminUnlock(onSuccess) {
@@ -1592,21 +1584,7 @@
     // Utility Modal
     el.btnCloseUtilityModal.addEventListener("click", () => el.utilityModalBackdrop.classList.add("hidden"));
 
-    // Admin Lock & Password Modal
-    el.btnAdminLock.addEventListener("click", () => {
-      if (state.adminUnlocked) {
-        state.adminUnlocked = false;
-        updateLockUI();
-        renderTable(getFilteredRows());
-        showToast("Protected columns locked");
-      } else {
-        requireAdminUnlock(() => {
-          updateLockUI();
-          renderTable(getFilteredRows());
-          showToast("Protected columns unlocked", "success");
-        });
-      }
-    });
+    // Password Modal
     el.btnClosePasswordModal.addEventListener("click", closePasswordModal);
     el.btnCancelPassword.addEventListener("click", closePasswordModal);
     el.passwordModalForm.addEventListener("submit", (e) => {

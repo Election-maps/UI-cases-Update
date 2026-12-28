@@ -734,12 +734,6 @@ html, body {
   outline: 1px dashed var(--warning);
 }
 
-.lock-pill.is-unlocked {
-  border-color: var(--success);
-  color: var(--success);
-  background: var(--success-soft);
-}
-
 .field-lock-star {
   color: var(--danger);
   font-weight: 800;
