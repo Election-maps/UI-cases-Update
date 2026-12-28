@@ -126,8 +126,6 @@
     btnDrawerPrev: document.getElementById("btnDrawerPrev"),
     btnDrawerNext: document.getElementById("btnDrawerNext"),
     btnCloseDrawer: document.getElementById("btnCloseDrawer"),
-    quickStatusBox: document.getElementById("quickStatusBox"),
-    quickStatusPills: document.getElementById("quickStatusPills"),
     drawerForm: document.getElementById("drawerForm"),
     btnDrawerRevert: document.getElementById("btnDrawerRevert"),
     btnDrawerCancel: document.getElementById("btnDrawerCancel"),
@@ -1302,24 +1300,6 @@
     const fm = state.fieldMap;
     const statusCol = fm.status;
 
-    el.quickStatusBox.classList.toggle("hidden", !statusCol);
-    el.quickStatusPills.innerHTML = "";
-    if (statusCol) {
-      for (const st of QUICK_STATUSES) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "status-choice" + (data[statusCol] === st ? " active" : "");
-        btn.textContent = st;
-        btn.addEventListener("click", () => {
-          const input = el.drawerForm.querySelector(`[data-col="${CSS.escape(statusCol)}"]`);
-          if (input) input.value = st;
-          el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-        });
-        el.quickStatusPills.appendChild(btn);
-      }
-    }
-
     el.drawerForm.innerHTML = "";
     for (const col of state.columns) {
       const group = document.createElement("div");
@@ -1359,11 +1339,6 @@
         }
 
         sel.value = data[col] ?? "";
-        sel.addEventListener("change", () => {
-          el.quickStatusPills.querySelectorAll(".status-choice").forEach((b) => {
-            b.classList.toggle("active", b.textContent === sel.value);
-          });
-        });
         group.appendChild(sel);
         el.drawerForm.appendChild(group);
         continue;

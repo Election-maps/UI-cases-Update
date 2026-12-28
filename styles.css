@@ -1163,34 +1163,6 @@ html, body {
   gap: 16px;
 }
 
-.quick-status-box {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px;
-}
-.status-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.status-choice {
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.status-choice.active {
-  background: var(--primary);
-  color: #ffffff;
-  border-color: var(--primary);
-}
-
 .drawer-form {
   display: grid;
   grid-template-columns: 1fr;
