@@ -1,6 +1,9 @@
 (() => {
   "use strict";
 
+  const PORTAL_USER = "DCRBSKL";
+  const PORTAL_PASS = "DCRBSKL";
+  const AUTH_STORAGE_KEY = "ui_cases_portal_user";
   const ADMIN_PASSWORD = "Admin123";
 
   const QUICK_STATUSES = [
@@ -50,11 +53,17 @@
 
   // DOM Elements
   const el = {
+    loginScreen: document.getElementById("loginScreen"),
+    loginForm: document.getElementById("loginForm"),
+    loginUserInput: document.getElementById("loginUserInput"),
+    loginPassInput: document.getElementById("loginPassInput"),
+    loginErrorMsg: document.getElementById("loginErrorMsg"),
+    appShell: document.getElementById("appShell"),
+    btnLogout: document.getElementById("btnLogout"),
     datasetMeta: document.getElementById("datasetMeta"),
     excelFileInput: document.getElementById("excelFileInput"),
     btnImportExcel: document.getElementById("btnImportExcel"),
-    btnExportMenu: document.getElementById("btnExportMenu"),
-    exportDropdown: document.getElementById("exportDropdown"),
+    btnExportExcel: document.getElementById("btnExportExcel"),
     btnSummaryModal: document.getElementById("btnSummaryModal"),
     btnThemeToggle: document.getElementById("btnThemeToggle"),
     themeIconSun: document.getElementById("themeIconSun"),
@@ -460,7 +469,7 @@
     const hasData = state.columns.length > 0;
     el.emptyState.classList.toggle("hidden", hasData);
     el.workspace.classList.toggle("hidden", !hasData);
-    el.btnExportMenu.disabled = !hasData;
+    el.btnExportExcel.disabled = !hasData;
     el.btnSummaryModal.disabled = !hasData;
 
     if (!hasData) {
@@ -1146,8 +1155,7 @@
   }
 
   // Export Logic
-  function handleExport(mode) {
-    el.exportDropdown.classList.add("hidden");
+  function handleExport(mode = "all") {
     if (mode === "template") {
       ExcelEngine.downloadBlankTemplate();
       showToast("Downloaded UI_Cases_Template.xlsx", "success");
@@ -1305,6 +1313,10 @@
 
   // Utility Modals (Add Column / Manage Columns)
   function openAddColumnModal() {
+    if (!state.adminUnlocked) {
+      requireAdminUnlock(() => openAddColumnModal());
+      return;
+    }
     el.utilityModalTitle.textContent = "Add New Column";
     el.utilityModalBody.innerHTML = `
       <div class="form-group">
@@ -1400,13 +1412,24 @@
       applyTheme(curr === "dark" ? "light" : "dark");
     });
 
-    el.btnImportExcel.addEventListener("click", () => el.excelFileInput.click());
-    el.btnEmptyImport.addEventListener("click", () => el.excelFileInput.click());
+    el.btnImportExcel.addEventListener("click", () => {
+      requireAdminUnlock(() => {
+        updateLockUI();
+        if (state.rows.length > 0) renderTable(getFilteredRows());
+        el.excelFileInput.click();
+      });
+    });
+    el.btnEmptyImport.addEventListener("click", () => {
+      requireAdminUnlock(() => {
+        updateLockUI();
+        el.excelFileInput.click();
+      });
+    });
     el.excelFileInput.addEventListener("change", (e) => {
       if (e.target.files[0]) handleFileSelected(e.target.files[0]);
     });
 
-    // Drag and Drop on Dropzone and Whole Window
+    // Drag and Drop on Dropzone and Whole Window (Admin only)
     ["dragenter", "dragover"].forEach((evt) => {
       el.dropzone.addEventListener(evt, (e) => {
         e.preventDefault();
@@ -1422,9 +1445,14 @@
     document.body.addEventListener("dragover", (e) => e.preventDefault());
     document.body.addEventListener("drop", (e) => {
       e.preventDefault();
+      if (!isPortalLoggedIn()) return;
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (file && /\.(xlsx|xls|csv)$/i.test(file.name)) {
-        handleFileSelected(file);
+        requireAdminUnlock(() => {
+          updateLockUI();
+          if (state.rows.length > 0) renderTable(getFilteredRows());
+          handleFileSelected(file);
+        });
       }
     });
 
@@ -1445,19 +1473,8 @@
       showToast("Loaded sample UI Cases dataset", "success");
     });
 
-    // Export dropdown
-    el.btnExportMenu.addEventListener("click", (e) => {
-      e.stopPropagation();
-      el.exportDropdown.classList.toggle("hidden");
-    });
-    document.addEventListener("click", (e) => {
-      if (!el.exportDropdown.contains(e.target) && e.target !== el.btnExportMenu) {
-        el.exportDropdown.classList.add("hidden");
-      }
-    });
-    el.exportDropdown.querySelectorAll("[data-export]").forEach((btn) => {
-      btn.addEventListener("click", () => handleExport(btn.getAttribute("data-export")));
-    });
+    // Direct Excel Export
+    el.btnExportExcel.addEventListener("click", () => handleExport("all"));
 
     // Import Modal
     el.importSheetSelect.addEventListener("change", renderImportPreview);
@@ -1605,6 +1622,37 @@
         el.adminPasswordInput.select();
       }
     });
+    // Portal Login & Logout
+    el.loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const user = el.loginUserInput.value.trim();
+      const pass = el.loginPassInput.value;
+      if (user === PORTAL_USER && pass === PORTAL_PASS) {
+        sessionStorage.setItem(AUTH_STORAGE_KEY, PORTAL_USER);
+        el.loginErrorMsg.classList.add("hidden");
+        el.loginPassInput.value = "";
+        await enterPortal();
+      } else {
+        el.loginErrorMsg.classList.remove("hidden");
+        el.loginPassInput.select();
+      }
+    });
+
+    el.btnLogout.addEventListener("click", () => {
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      state.adminUnlocked = false;
+      updateLockUI();
+      el.appShell.classList.add("hidden");
+      el.loginScreen.classList.remove("hidden");
+      el.loginUserInput.value = "";
+      el.loginPassInput.value = "";
+      el.loginErrorMsg.classList.add("hidden");
+      el.loginUserInput.focus();
+    });
+  }
+
+  function isPortalLoggedIn() {
+    return sessionStorage.getItem(AUTH_STORAGE_KEY) === PORTAL_USER;
   }
 
   async function tryAutoLoadRepoExcel() {
@@ -1636,9 +1684,15 @@
     return false;
   }
 
-  async function init() {
-    initTheme();
-    bindEvents();
+  let portalDataInitialized = false;
+  async function enterPortal() {
+    el.loginScreen.classList.add("hidden");
+    el.appShell.classList.remove("hidden");
+    if (portalDataInitialized) {
+      renderAll();
+      return;
+    }
+    portalDataInitialized = true;
 
     const saved = await CasesDB.load();
     if (saved && Array.isArray(saved.columns) && saved.columns.length > 0) {
@@ -1665,6 +1719,19 @@
     }
     state.undoStack = [];
     el.btnUndo.disabled = true;
+  }
+
+  async function init() {
+    initTheme();
+    bindEvents();
+
+    if (isPortalLoggedIn()) {
+      await enterPortal();
+    } else {
+      el.appShell.classList.add("hidden");
+      el.loginScreen.classList.remove("hidden");
+      setTimeout(() => el.loginUserInput.focus(), 40);
+    }
   }
 
   init();

@@ -8,7 +8,32 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Portal Login Screen -->
+  <div class="login-screen" id="loginScreen">
+    <div class="login-card">
+      <div class="login-badge" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+      </div>
+      <h1 class="login-title">UI Cases Update Portal</h1>
+      <p class="login-subtitle">Sign in to access Dashboard &amp; Cases List</p>
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label class="field-label" for="loginUserInput">User ID</label>
+          <input type="text" id="loginUserInput" class="form-control" placeholder="Enter User ID" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="loginPassInput">Password</label>
+          <input type="password" id="loginPassInput" class="form-control" placeholder="Enter Password" autocomplete="current-password" required />
+        </div>
+        <div class="password-error hidden" id="loginErrorMsg">Invalid User ID or Password. Please try again.</div>
+        <button type="submit" class="btn btn-primary btn-lg login-submit">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell hidden" id="appShell">
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-brand">
@@ -29,48 +54,19 @@
 
       <div class="topbar-actions">
         <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" hidden />
-        <button class="btn btn-primary" id="btnImportExcel" title="Import Excel or CSV file">
+        <button class="btn btn-primary" id="btnImportExcel" title="Admin Only: Import Excel or CSV file">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           Import Excel
         </button>
-        <div class="dropdown-wrap">
-          <button class="btn btn-success" id="btnExportMenu" disabled title="Export updated Excel workbook">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Export Excel
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <div class="dropdown-menu hidden" id="exportDropdown">
-            <button class="dropdown-item" data-export="all">
-              <strong>Export All Cases (.xlsx)</strong>
-              <span>Exact columns only (all rows)</span>
-            </button>
-            <button class="dropdown-item" data-export="filtered">
-              <strong>Export Filtered View (.xlsx)</strong>
-              <span>Exact columns only (filtered rows)</span>
-            </button>
-            <button class="dropdown-item" data-export="modified">
-              <strong>Export Updated Cases Only (.xlsx)</strong>
-              <span>Only rows modified in this workspace</span>
-            </button>
-            <button class="dropdown-item" data-export="all_summary">
-              <strong>Export with Summary Sheet (.xlsx)</strong>
-              <span>All rows + PS/Reason breakdown sheet</span>
-            </button>
-            <div class="dropdown-divider"></div>
-            <button class="dropdown-item" data-export="csv">
-              <strong>Export Filtered as CSV (.csv)</strong>
-              <span>Plain UTF-8 CSV format</span>
-            </button>
-            <button class="dropdown-item" data-export="template">
-              <strong>Download Blank Template (.xlsx)</strong>
-              <span>14-column template with wrap text</span>
-            </button>
-          </div>
-        </div>
+        <button class="btn btn-success" id="btnExportExcel" disabled title="Download updated Excel workbook (.xlsx)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export Excel
+        </button>
         <button class="btn btn-ghost" id="btnSummaryModal" disabled title="View PS-wise & Status summary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           Summary
         </button>
+        <button class="btn btn-ghost btn-sm" id="btnLogout" title="Sign out of portal">Logout</button>
         <button class="btn btn-icon" id="btnThemeToggle" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
           <svg id="themeIconSun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -376,7 +372,7 @@
       <form id="passwordModalForm">
         <div class="modal-body">
           <p class="password-hint">
-            Columns from <strong>S.No</strong> to <strong>Old Reason for UI</strong> are protected. Enter the Admin password to make changes.
+            Admin password is required to <strong>Import Excel</strong> or modify protected columns (<strong>S.No</strong> to <strong>Old Reason for UI</strong>).
           </p>
           <div class="form-group">
             <label class="field-label" for="adminPasswordInput">Password</label>
